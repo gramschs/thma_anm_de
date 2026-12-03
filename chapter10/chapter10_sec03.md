@@ -268,14 +268,14 @@ Schrittweite auf etwa $1.6\,\text{s}$ verkleinern, das wären 4500 Aufrufe.
 *Wie schafft `solve_ivp()` das mit nur 50 Aufrufen?* Das Euler-Verfahren nimmt
 die Steigung am Anfang des Schritts und hält sie für den ganzen Schritt fest,
 wie die Linkssumme in Kapitel 9.1. **Runge-Kutta-Verfahren** werten die rechte
-Seite in jedem Schritt mehrmals aus, zum Beispiel am Anfang, in der Mitte und
-am Ende. Die Temperatur in der Mitte und am Ende schätzen sie dafür,
-vereinfacht gesagt, mit vorläufigen Euler-Schritten. Aus den Steigungen bilden sie einen gewichteten
-Mittelwert. Das ist dieselbe Idee wie bei der Simpson-Regel aus Kapitel 9.3,
-die mehrere Funktionswerte gewichtet. Das Verfahren in `solve_ivp()` heißt
-**RK45**. Es ruft die rechte Seite pro Schritt sechsmal auf und hat dafür eine
-hohe Fehlerordnung: Halbieren wir die Schrittweite, sinkt der Fehler etwa auf
-ein Zweiunddreißigstel.
+Seite in jedem Schritt mehrmals aus, zum Beispiel am Anfang, in der Mitte und am
+Ende. Die Temperatur in der Mitte und am Ende schätzen sie dafür, vereinfacht
+gesagt, mit vorläufigen Euler-Schritten. Aus den Steigungen bilden sie einen
+gewichteten Mittelwert. Das ist dieselbe Idee wie bei der Simpson-Regel aus
+Kapitel 9.3, die mehrere Funktionswerte gewichtet. Das Verfahren in
+`solve_ivp()` heißt **RK45**. Es ruft die rechte Seite pro Schritt sechsmal auf
+und hat dafür eine hohe Fehlerordnung: Halbieren wir die Schrittweite, sinkt der
+Fehler etwa auf ein Zweiunddreißigstel.
 
 Außerdem schätzt `solve_ivp()` in jedem Schritt den Fehler dieses Schritts ab.
 Ist er zu groß, wiederholt es den Schritt mit kleinerer Schrittweite. Ist er
