@@ -438,8 +438,8 @@ mit dem Quadrat der Schrittweite. Halbieren wir die Schrittweite,
 brauchen wir aber doppelt so viele Schritte, und die Fehler summieren sich.
 Übrig bleibt ein Fehler, der proportional zur Schrittweite ist.
 
-```{admonition} Hinweis: Fehlerordnung 1 ist teuer
-:class: note
+```{admonition} Achtung: Fehlerordnung 1 ist teuer
+:class: warning
 Für eine zehnmal so genaue Lösung braucht das Euler-Verfahren zehnmal so viele
 Schritte. Ist die rechte Seite der DGL aufwendig zu berechnen oder die
 Simulationsdauer lang, kostet das schnell zu viel Rechenzeit.
