@@ -4,401 +4,306 @@ kernelspec:
   display_name: 'Python 3'
 ---
 
-# 10.1 Das Euler-Verfahren
+# 10.1 Ladezustand vorausberechnen
 
-```{admonition} Warnung
-:class: warning
-Dieses Kapitel befindet sich derzeit im Umbau und wird rechtzeitig vor der Vorlesung im WiSe 2026/27 zur Verfügung stehen.
-```
+In Kapitel 9.2 hat die Familie aus dem Protokoll der Schnellladesäule
+berechnet, wann ihr E-Auto 80 Prozent erreicht hat. Das Protokoll gab es aber
+erst nach dem Laden. Auf der nächsten Fahrt soll das Navigationssystem schon
+vor der Ankunft anzeigen, wie lange das Laden bis 80 Prozent dauert. Ein
+Protokoll gibt es dann noch nicht. Das Navigationssystem kennt nur die
+Ladekurve des Autos: Bei welchem Ladezustand lädt der Akku mit welcher
+Leistung? *Wie berechnen wir daraus, wie sich der Ladezustand mit der Zeit
+entwickelt?*
 
-In Kapitel 7 haben wir aus bekannten Positionswerten Ableitungen berechnet,
-in Kapitel 9 aus bekannten Funktionswerten Integrale. Jetzt stellen wir die
-Frage anders: Ein Metallstab mit Anfangstemperatur $T_0 = 80\,°C$ liegt in
-einem Raum mit Umgebungstemperatur $T_\infty = 20\,°C$. Wir wissen, dass die
-Temperatur schneller fällt, wenn der Stab noch heiß ist, und immer langsamer,
-je näher er der Umgebungstemperatur kommt. Das **Newtonsche Abkühlungsgesetz**
-fasst das in einer einzigen Gleichung zusammen:
-
-$$\dot{T}(t) = -k\,\bigl(T(t) - T_\infty\bigr).$$
-
-Wir kennen also nicht $T(t)$ direkt, sondern nur die Formel für die
-Änderungsrate. Eine Gleichung, die eine unbekannte Funktion und ihre Ableitung
-verknüpft, heißt **gewöhnliche Differentialgleichung** (kurz DGL). Gesucht ist
-der Temperaturverlauf $T(t)$ für $t \geq 0$.
+In Kapitel 9 haben wir eine bekannte Leistung über der Zeit integriert. Jetzt
+hängt die Leistung vom Ladezustand ab, und genau den suchen wir. Daraus
+entsteht eine Differentialgleichung. In diesem Kapitel lösen wir sie mit dem
+einfachsten Verfahren, dem Euler-Verfahren. Die Idee dazu stand schon in der
+Abschlussfrage von Kapitel 9.2.
 
 ## Lernziele
 
 ```{admonition} Lernziele
 :class: attention
-* [ ] Sie können erklären, was eine **gewöhnliche Differentialgleichung 1.
-  Ordnung** ist, und ein physikalisches Beispiel nennen.
-* [ ] Sie können das **explizite Euler-Verfahren** aus dem
-  Vorwärts-Differenzenquotienten herleiten und als Python-Schleife
-  implementieren.
-* [ ] Sie wissen, was **Schrittweite** und **Anfangsbedingung** bedeuten, und
-  können beschreiben, wie die Schrittweite die Genauigkeit beeinflusst.
-* [ ] Sie können die Euler-Lösung mit einer analytischen Referenzlösung
-  vergleichen und den globalen Fehler quantifizieren.
+* [ ] Sie können aus einer Änderungsregel eine **gewöhnliche
+  Differentialgleichung 1. Ordnung** mit **Anfangsbedingung** aufstellen.
+* [ ] Sie können erklären, warum wir die Ladeleistung nicht wie in Kapitel 9
+  über der Zeit integrieren können.
+* [ ] Sie können das **Euler-Verfahren** aus dem Vorwärtsdifferenzenquotienten
+  herleiten und als Funktion `euler()` programmieren.
+* [ ] Sie können begründen, warum das Euler-Verfahren beim Laden einen zu
+  hohen Ladezustand liefert.
+* [ ] Sie können die Fehlerordnung 1 des Euler-Verfahrens im doppelt
+  logarithmischen Diagramm ablesen.
 ```
 
-+++
+## Wie schnell steigt der Ladezustand?
 
-## Wie sieht die Abkühlung aus?
+Das E-Auto ist dasselbe wie in Kapitel 9. Sein Akku speichert
+$75\,\text{kWh}$, und es kommt mit 10 Prozent Ladezustand an der Säule an. Die
+Ladeelektronik regelt die Leistung nach dem Ladezustand $L$ in Prozent:
 
-Bevor wir das Abkühlproblem numerisch lösen, verschaffen wir uns einen
-Überblick: Wie sieht die Lösung eigentlich aus? Für das Newtonsche
-Abkühlungsgesetz lässt sich die Gleichung analytisch lösen. Wir trennen die
-Variablen
+* Bis 50 Prozent lädt der Akku mit der vollen Leistung von $150\,\text{kW}$.
+* Ab 50 Prozent drosselt die Ladeelektronik die Leistung auf
+  $P = 150\,\text{kW} \cdot e^{-(L - 50)/30}$.
 
-\begin{equation*}
-\frac{dT}{dt}=-k\,(T-T_{\infty}) \quad\Rightarrow\quad
-\frac{dT}{T-T_{\infty}}=-k\, dt,
-\end{equation*}
-
-integrieren auf beiden Seiten
-
-\begin{equation*}
-\ln |T - T_{\infty}| = -kt + \tilde{C}
-\end{equation*}
-
-und erhalten die allgemeine Lösung
-
-\begin{equation*}
-T(t) = T_{\infty} + C\, e^{-kt}.
-\end{equation*}
-
-Mit der Anfangsbedingung $T(0)=T_0$ lautet die Lösung
-
-\begin{equation*}
-T(t) = T_{\infty} + (T_0 - T_{\infty}) e^{-kt}.
-\end{equation*}
+Nach genau dieser Regel hat die Säule auch in Kapitel 9 geladen. Bei 80
+Prozent liefert die Formel zum Beispiel
+$150\,\text{kW} \cdot e^{-1} = 55.2\,\text{kW}$. Wir schreiben die Regel als
+Python-Funktion. Ladeverluste vernachlässigen wir wie in Kapitel 9.
 
 ```{code-cell} python
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.style as style
-style.use('seaborn-v0_8')
 
-# --- Physikalisches Modell: Newtonsches Abkühlungsgesetz ---
-# dT/dt = -k * (T - T_inf)
-# Anfangstemperatur T0, Umgebungstemperatur T_inf, Abkühlkonstante k
+# Kapazität des Akkus in kWh
+kapazitaet = 75.0
 
-T0    = 80.0   # Anfangstemperatur in °C
-T_inf = 20.0   # Umgebungstemperatur in °C
-k     = 0.1    # Abkühlkonstante in 1/min
-
-# --- Analytische Lösung (Referenz für alle weiteren Abschnitte) ---
-# Durch Trennung der Variablen ergibt sich: T(t) = T_inf + (T0 - T_inf) * exp(-k*t)
-# Diese Kurve ist unsere "Wahrheit", gegen die wir die numerischen Methoden messen.
-t_fein  = np.linspace(0, 50, 500)
-T_exakt = T_inf + (T0 - T_inf) * np.exp(-k * t_fein)
-
-# --- Ausgabe ---
-print(f"Anfangstemperatur:        {T0:.1f} °C")
-print(f"Umgebungstemperatur:      {T_inf:.1f} °C")
-print(f"Temperatur nach 10 min:   {T_inf + (T0 - T_inf) * np.exp(-k * 10):.2f} °C")
-print(f"Temperatur nach 30 min:   {T_inf + (T0 - T_inf) * np.exp(-k * 30):.2f} °C")
-print(f"Temperatur nach 50 min:   {T_inf + (T0 - T_inf) * np.exp(-k * 50):.2f} °C")
-
-# --- Visualisierung ---
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(t_fein, T_exakt, label='analytische Lösung')
-ax.axhline(T_inf, color='black', linestyle='--',
-           label=f'Gleichgewicht $T_\\infty = {T_inf:.0f}\\,°C$')
-ax.set_xlabel('Zeit in min')
-ax.set_ylabel('Temperatur in °C')
-ax.set_title('Newtonsches Abkühlungsgesetz: analytische Lösung')
-ax.legend()
-ax.grid(True)
-plt.show()
+def ladeleistung(ladezustand):
+    """Ladeleistung in kW beim Ladezustand in Prozent."""
+    if ladezustand < 50:
+        return 150.0
+    else:
+        return 150.0 * np.exp(-(ladezustand - 50) / 30)
 ```
 
-Die Temperatur nähert sich asymptotisch der Umgebungstemperatur $T_{\infty} =
-20~^{\circ}\text{C}$. Nach 50 min ist der Unterschied bereits kleiner als 1 °C.
-Die Funktion $\dot{T}(t) = -k\,(T - T_\infty)$ beschreibt eine einfache, aber
-wichtige Klasse von DGLen: **autonome Differentialgleichungen 1. Ordnung**.
-"Autonom" bedeutet, dass die rechte Seite nicht explizit von der Zeit $t$
-abhängt, sondern nur vom aktuellen Zustand $T$.
-
-```{admonition} Begriffe im Überblick
-:class: note
-| Begriff | Bedeutung im Beispiel |
-|---|---|
-| **DGL 1. Ordnung** | Nur die erste Ableitung $\dot{T}$ taucht auf, keine $\ddot{T}$ |
-| **Anfangsbedingung** | $T(0) = T_0 = 80~^{\circ}\text{C}$; legt die spezifische Lösungskurve fest |
-| **rechte Seite** $f(T)$ | $-k\,(T - T_\infty)$; gibt die Änderungsrate als Funktion des Zustands an |
-| **autonome DGL** | $f$ hängt nicht explizit von $t$ ab |
-```
-
-*Was passiert, wenn die Heizung im Raum läuft und $T_\infty$ selbst zeitabhängig
-ist?* Dann ist die rechte Seite $f(t, T)$ und die DGL heißt nicht-autonom.
-Diesen Fall behandeln wir in Abschnitt 10.3.
-
-```{admonition} Mini-Übung
-:class: tip
-1. Die analytische Lösung lautet $T(t) = T_\infty + (T_0 - T_\infty)\,e^{-kt}$.
-   Was ergibt sich für $T(0)$? Überprüfen Sie, dass die Anfangsbedingung
-   erfüllt ist.
-2. Für welchen Wert von $T$ gilt $\dot{T} = 0$? Was bedeutet das physikalisch,
-   und warum ist das im Plot erkennbar?
-3. Was würde sich ändern, wenn $k$ verdoppelt wird: Ändert sich die
-   Gleichgewichtstemperatur? Ändert sich die Geschwindigkeit der Abkühlung?
-   Beantworten Sie die Frage ohne Code.
-```
-
-```{admonition} Lösung
-:class: tip
-:class: dropdown
-Zu Frage 1: $T(0) = T_\infty + (T_0 - T_\infty)\,e^{0} = T_\infty + (T_0 -
-T_\infty) = T_0 = 80~^{\circ}\text{C}$. Die Anfangsbedingung ist also genau
-erfüllt.
-
-Zu Frage 2: $\dot{T} = -k(T - T_\infty) = 0$ gilt genau dann, wenn $T = T_\infty
-= 20~^{\circ}\text{C}$. Das ist der Gleichgewichtszustand: Der Stab hat
-Umgebungstemperatur angenommen und kühlt nicht mehr weiter ab. Im Plot ist das
-die Asymptote, der sich die Kurve von oben annähert.
-
-Zu Frage 3: Die Gleichgewichtstemperatur $T_\infty = 20~^{\circ}\text{C}$ hängt
-nicht von $k$ ab, sie ändert sich also nicht. Ein größeres $k$ bedeutet eine
-schnellere Abkühlung: Der Exponent $-kt$ fällt schneller, die Kurve fällt
-steiler ab und erreicht die Gleichgewichtstemperatur früher.
-```
-
-+++
-
-## Ein Schritt nach vorne: das Euler-Verfahren
-
-Wenn wir keine analytische Lösung kennen oder die Gleichung zu kompliziert
-für eine geschlossene Formel ist, müssen wir die Lösung schrittweise
-berechnen. Die Idee ist dieselbe wie in Kapitel 7 beim
-Vorwärts-Differenzenquotienten. Wir schreiben:
-
-$$\dot{T}(t_i) \approx \frac{T(t_{i+1}) - T(t_i)}{\Delta t}.$$
-
-Die DGL sagt uns, dass $\dot{T}(t_i) = f(T_i)$. Setzen wir das ein und
-lösen nach $T_{i+1}$ auf:
-
-$$T_{i+1} = T_i + \Delta t \cdot f(T_i).$$
-
-Das ist das **explizite Euler-Verfahren**: vom bekannten Zustand $T_i$ einen
-Schritt der Länge $\Delta t$ in Richtung der aktuellen Steigung gehen.
+Aus der Leistung folgt, wie schnell der Ladezustand steigt. In einer Minute
+nimmt der Akku bei $150\,\text{kW}$ die Energie
+$150\,\text{kW} \cdot 1/60\,\text{h} = 2.5\,\text{kWh}$ auf. Das sind 3.33
+Prozent von
+$75\,\text{kWh}$. Der Ladezustand steigt also um 3.33 Prozentpunkte pro
+Minute. Diese Größe nennen wir **Laderate**. Allgemein teilen wir die Leistung
+durch die Kapazität, multiplizieren mit 100 für Prozent und teilen durch 60
+für Minuten.
 
 ```{code-cell} python
-# --- Parameter des Euler-Verfahrens ---
-t_end = 50.0   # Ende der Simulationsdauer in min
-dt    = 5.0    # Schrittweite in min (bewusst grob für Visualisierung)
+def laderate(ladezustand):
+    """Laderate in Prozentpunkten pro Minute beim Ladezustand in Prozent."""
+    return ladeleistung(ladezustand) / kapazitaet * 100 / 60
 
-# --- Rechte Seite der DGL als Python-Funktion ---
-def f_abkuehlung(T):
-    # Änderungsrate: dT/dt = -k * (T - T_inf)
-    return -k * (T - T_inf)
+# Laderate bei einigen Ladezuständen
+for ladezustand in [10, 50, 80, 95]:
+    rate = laderate(ladezustand)
+    print(f'{ladezustand} Prozent: {rate:.2f} Prozentpunkte pro Minute')
+```
 
-# --- Euler-Schleife ---
-n_schritte = int(t_end / dt)            # Anzahl der Zeitschritte
-t_euler    = np.zeros(n_schritte + 1)   # Zeitpunkte (inklusive t=0)
-T_euler    = np.zeros(n_schritte + 1)   # Temperatur (inklusive T0)
+Bis 50 Prozent steigt der Ladezustand um 3.33 Prozentpunkte pro Minute, bei
+80 Prozent nur noch um 1.23 und bei 95 Prozent um 0.74. Je voller der Akku,
+desto langsamer lädt er.
+
+Die Laderate ist die Ableitung des Ladezustands nach der Zeit. Damit können
+wir die Ladekurve als Gleichung schreiben. Mit $r(L)$ für die Laderate gilt
+
+$$\dot{L}(t) = r\bigl(L(t)\bigr), \qquad L(0) = 10.$$
+
+Gesucht ist die Funktion $L(t)$. Die Gleichung verknüpft diese unbekannte
+Funktion mit ihrer Ableitung. Eine solche Gleichung heißt **gewöhnliche
+Differentialgleichung**, kurz DGL. Weil nur die erste Ableitung vorkommt, ist
+sie eine DGL **1. Ordnung**. Die DGL allein legt die Lösung noch nicht fest.
+Sie gilt genauso für ein Auto, das mit 30 Prozent ankommt. Erst der Wert zu
+Beginn macht die Lösung eindeutig. Er heißt **Anfangsbedingung**.
+
+*Warum integrieren wir die Leistung nicht einfach wie in Kapitel 9?* Für das
+Integral bräuchten wir die Leistung als Funktion der Zeit. Die Leistung hängt
+aber vom Ladezustand ab, und der Ladezustand zu einem späteren Zeitpunkt ist
+gerade das, was wir suchen. In Kapitel 9 stand die Leistung im Protokoll.
+Jetzt müssen wir sie unterwegs selbst ausrechnen.
+
+Für die Ladedauer allein gibt es allerdings einen Umweg. Bei 3.33
+Prozentpunkten pro Minute dauert ein Prozentpunkt $0.3\,\text{min}$,
+allgemein $1/r(L)$ Minuten. Addieren wir diese Dauern von 10 bis 80 Prozent
+auf, erhalten wir die Ladedauer. Das ist ein Integral wie in Kapitel 9, nur
+über den Ladezustand statt über die Zeit. Der Umweg klappt, weil die rechte
+Seite der DGL nur vom Ladezustand abhängt und nicht von der Uhrzeit. Solche
+DGL heißen **autonom**. Echte Ladeelektronik regelt die Leistung aber auch
+nach der Temperatur des Akkus, und die ändert sich beim Laden. Dann suchen wir
+zwei Größen, und der Umweg versagt. Das Euler-Verfahren kommt auch damit
+zurecht. Wir lernen es hier am einfachen Fall kennen, weil wir das Ergebnis
+noch nachprüfen können.
+
+```{admonition} Mini-Übung (✩)
+:class: tip
+1. Berechnen Sie mit `laderate()` die Laderate bei 60 und bei 90 Prozent.
+2. Beantworten Sie ohne Code: Wie viele Minuten dauert das Laden von 10 auf 50
+   Prozent?
+3. Beantworten Sie ohne Code: Schätzen Sie die Ladedauer von 50 auf 80 Prozent
+   einmal mit der Laderate bei 50 Prozent und einmal mit der Laderate bei 80
+   Prozent. Welche Schätzung ist zu kurz, welche zu lang? Begründen Sie in
+   einem Satz.
+```
+
+```{code-cell} python
+# Code-Zelle
+```
+
+````{admonition} Lösung
+:class: tip
+:class: dropdown
+1. Wir rufen die Funktion mit beiden Ladezuständen auf:
+
+   ```python
+   # Teilaufgabe 1: Laderate bei 60 und 90 Prozent
+   rate_60 = laderate(60)
+   rate_90 = laderate(90)
+   print(f'60 Prozent: {rate_60:.2f} Prozentpunkte pro Minute')
+   print(f'90 Prozent: {rate_90:.2f} Prozentpunkte pro Minute')
+   ```
+
+   Bei 60 Prozent steigt der Ladezustand um 2.39 Prozentpunkte pro Minute,
+   bei 90 Prozent nur noch um 0.88.
+2. Bis 50 Prozent ist die Laderate konstant 3.33 Prozentpunkte pro Minute. Für
+   40 Prozentpunkte braucht der Akku $40 / 3.33 \approx 12\,\text{min}$.
+3. Mit der Laderate bei 50 Prozent ergibt sich
+   $30 / 3.33 \approx 9\,\text{min}$, mit der Laderate bei 80 Prozent
+   $30 / 1.23 \approx 24.4\,\text{min}$. Die erste
+   Schätzung ist zu kurz, die zweite zu lang, denn die Laderate sinkt während
+   des Ladens von 3.33 auf 1.23 Prozentpunkte pro Minute. Die tatsächliche
+   Ladedauer liegt dazwischen. Beide Schätzungen sind der Umweg über die
+   Dauer pro Prozentpunkt mit nur einem Rechteck, als Linkssumme und als
+   Rechtssumme wie in Kapitel 9.1.
+````
+
+## Wie rechnen wir Schritt für Schritt?
+
+Zu Beginn kennen wir den Ladezustand: 10 Prozent. Damit kennen wir auch die
+Laderate. Nehmen wir an, dass sie eine kurze Zeit $\Delta t$ lang gleich
+bleibt, können wir den Ladezustand nach dieser Zeit berechnen. Daraus folgt
+die neue Laderate, daraus der nächste Ladezustand, und so weiter.
+
+Formal steckt dahinter der Vorwärtsdifferenzenquotient aus Kapitel 7.1. Mit
+den Zeitpunkten $t_k = k\,\Delta t$ und den Ladezuständen $L_k$ ersetzen wir
+die Ableitung durch
+
+$$\frac{L_{k+1} - L_k}{\Delta t} \approx r(L_k).$$
+
+Lösen wir nach $L_{k+1}$ auf, erhalten wir eine Rechenvorschrift für den
+nächsten Ladezustand:
+
+$$L_{k+1} = L_k + \Delta t \cdot r(L_k).$$
+
+Dieses Verfahren heißt **explizites Euler-Verfahren**, nach dem Mathematiker
+Leonhard Euler. Explizit bedeutet, dass auf der rechten Seite nur bekannte
+Werte stehen. Bei impliziten Verfahren steht dort auch der gesuchte neue Wert.
+Jeder Schritt entspricht einem Rechteck der Linkssumme aus Kapitel 9.1: Die
+Laderate am Anfang des Schritts gilt für den ganzen Schritt.
+
+Den ersten Schritt rechnen wir mit $\Delta t = 5\,\text{min}$ von Hand. Die
+Laderate von 3.33 Prozentpunkten pro Minute ist gerundet, genau sind es
+$10/3$:
+
+$$L_1 = 10 + 5 \cdot \frac{10}{3} \approx 26.67.$$
+
+Nach $5\,\text{min}$ hat der Akku also 26.67 Prozent. Für die weiteren Schritte
+legen wir wie in Kapitel 9.1 die Zeitpunkte und ein Array für die
+Ladezustände an. Die Anzahl der Schritte ist die Ladedauer geteilt durch die
+Schrittweite. `round()` macht daraus eine ganze Zahl. Damit die Rechnung
+wirklich nach $45\,\text{min}$ endet, muss die Schrittweite die Ladedauer
+ohne Rest teilen.
+
+```{code-cell} python
+# Schrittweite und Ladedauer in min
+dt = 5.0
+t_ende = 45.0
+
+# Zeitpunkte und Array für die Ladezustände in Prozent
+anzahl = round(t_ende / dt)
+t = np.linspace(0, t_ende, anzahl + 1)
+ladezustand = np.zeros(anzahl + 1)
 
 # Anfangsbedingung
-t_euler[0] = 0.0
-T_euler[0] = T0
-
-for i in range(n_schritte):
-    # Euler-Update: T[i+1] = T[i] + dt * f(T[i])
-    t_euler[i + 1] = t_euler[i] + dt
-    T_euler[i + 1] = T_euler[i] + dt * f_abkuehlung(T_euler[i])
-
-# --- Analytische Referenz an denselben Zeitpunkten zum Vergleich ---
-T_exakt_euler = T_inf + (T0 - T_inf) * np.exp(-k * t_euler)
-
-# --- Ausgabe der ersten Schritte ---
-print(f"{'t [min]'} \t {'Euler [°C]'} \t {'Exakt [°C]'} \t {'Fehler [°C]'}")
-print("-" * 52)
-for i in range(n_schritte + 1):
-    print(f"{t_euler[i]:.1f} \t {T_euler[i]:.4f} \t "
-          f"{T_exakt_euler[i]:.4f} \t {T_euler[i] - T_exakt_euler[i]:.4f}")
-
-# --- Plot: Euler vs. analytisch ---
-t_fein  = np.linspace(0, t_end, 500)
-T_fein  = T_inf + (T0 - T_inf) * np.exp(-k * t_fein)
-
-# --- Visualisierung ---
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(t_fein, T_fein, label='analytische Lösung')
-ax.plot(t_euler, T_euler, linestyle='--',
-        marker='o', markersize=6, label=f'Euler-Verfahren')
-ax.set_xlabel('Zeit in min')
-ax.set_ylabel('Temperatur in °C')
-ax.set_title('Euler-Verfahren vs. analytische Lösung')
-ax.legend()
-ax.grid(True)
-plt.show()
+ladezustand[0] = 10.0
 ```
 
-Mit $\Delta t = 5$ min ist der Fehler bereits mit bloßem Auge sichtbar. Das
-Euler-Verfahren unterschätzt in jedem Schritt die Temperatur leicht, weil es die
-Steigung am linken Rand des Intervalls als konstant annimmt. In Wirklichkeit
-nimmt die Abkühlrate während des Intervalls aber kontinuierlich ab, so dass der
-Euler-Schritt die Temperatur zu stark absenkt.
-
-```{admonition} Mini-Übung
-:class: tip
-1. Verfolgen Sie den ersten Euler-Schritt von Hand.
-   Die Formel lautet: $T_1 = T_0 + \Delta t \cdot f(T_0)$.
-   Setzen Sie $T_0 = 80~^{\circ}\text{C}$, $\Delta t = 5$ und $f(T_0) = -k\,(T_0 - T_\infty)$
-   ein. Welchen Wert erhalten Sie für $T_1$? Lesen Sie den Wert anschließend
-   aus der Tabelle ab und prüfen Sie Ihre Rechnung.
-2. Ist der Fehler nach dem ersten Schritt positiv oder negativ? Was bedeutet
-   das physikalisch: Überschätzt oder unterschätzt das Euler-Verfahren die
-   Temperatur?
-```
+In der Schleife berechnet jeder Schritt den nächsten Ladezustand aus dem
+aktuellen.
 
 ```{code-cell} python
-# Code-Zelle
+# Euler-Verfahren: Laderate am Anfang des Schritts gilt für den ganzen Schritt
+for k in range(anzahl):
+    ladezustand[k + 1] = ladezustand[k] + dt * laderate(ladezustand[k])
+
+print('Ladezustand in Prozent:', np.round(ladezustand, 1))
 ```
 
-````{admonition} Lösung
-:class: tip
-:class: dropdown
-Zu Frage 1:
+Nach $45\,\text{min}$ liefert das Euler-Verfahren 99.0 Prozent. In Kapitel 9.2
+hat das Auto nach $45\,\text{min}$ aber nur 96 Prozent angezeigt. *Rechnet das
+Euler-Verfahren falsch?* Es rechnet genau das, was wir vorgegeben haben: Die
+Laderate am Anfang eines Schritts gilt für den ganzen Schritt. Ab 50 Prozent
+sinkt die Laderate aber mit jedem Prozentpunkt. Der Wert am Anfang ist deshalb
+der größte im Schritt, und der Ladezustand wächst zu stark. Das ist dieselbe
+Beobachtung wie bei der Linkssumme in Kapitel 9.1, die bei fallender Leistung
+zu viel Energie liefert.
 
-```python
-T0    = 80.0
-T_inf = 20.0
-k     = 0.1
-dt    = 5.0
-f_T0  = -k * (T0 - T_inf)    # = -0.1 * 60 = -6.0 °C/min
-T1    = T0 + dt * f_T0       # = 80 + 5 * (-6.0) = 50.0 °C
-print(f"T1 = {T1:.4f} °C")
-```
-
-Das ergibt $T_1 = 50.0~^{\circ}\text{C}$. Der Tabellenwert bestätigt dieses
-Ergebnis.
-
-Zu Frage 2: Der Fehler nach dem ersten Schritt ist negativ ($T_\text{Euler} <
-T_\text{exakt}$). Das bedeutet, Euler unterschätzt die Temperatur. Das Verfahren
-nimmt eine übermäßig große (zu negative) Abkühlrate an, deshalb kühlt es zu stark ab.
-````
-
-+++
-
-## Schrittweite und Genauigkeit
-
-*Wie genau muss die Schrittweite sein?* Das hängt vom Problem ab, aber ein
-einfaches Experiment zeigt den Zusammenhang sehr deutlich. Dazu lagern wir
-zuerst das Euler-Verfahren in eine eigene Funktion aus.
+Kleinere Schritte sollten das verbessern. Damit wir die Schleife nicht für
+jede Schrittweite neu schreiben, packen wir sie in eine Funktion. Wie
+`zentral()` in Kapitel 7.2 erhält `euler()` eine Funktion als Argument, hier
+die rechte Seite der DGL. Alles, was zum Laden gehört, steckt in dieser
+rechten Seite. Deshalb funktioniert `euler()` für jede DGL der Form
+$\dot{y} = f(y)$.
 
 ```{code-cell} python
-# --- Parameter ---
-T0    = 80.0
-T_inf = 20.0
-k     = 0.1
-t_end = 50.0
+def euler(rechte_seite, anfangswert, dt, t_ende):
+    """Löst eine autonome DGL 1. Ordnung mit dem expliziten Euler-Verfahren.
 
-def euler_abkuehlung(T0, T_inf, k, t_end, dt):
-    """Euler-Verfahren für das Newtonsche Abkühlungsgesetz.
-
-    Parameters
-    ----------
-    T0    : float  Anfangstemperatur in °C
-    T_inf : float  Umgebungstemperatur in °C
-    k     : float  Abkühlkonstante in 1/min
-    t_end : float  Simulationsende in min
-    dt    : float  Schrittweite in min
-
-    Returns
-    -------
-    t, T  : np.ndarray  Zeitpunkte und Temperaturwerte
+    dt muss t_ende ohne Rest teilen. Gibt die Zeitpunkte und die
+    Näherungswerte als Arrays zurück.
     """
-    n_schritte = int(t_end / dt)
-    t = np.zeros(n_schritte + 1)
-    T = np.zeros(n_schritte + 1)
-    t[0] = 0.0
-    T[0] = T0
-    for i in range(n_schritte):
-        # Euler-Update: T[i+1] = T[i] + dt * f(T[i])
-        t[i + 1] = t[i] + dt
-        T[i + 1] = T[i] + dt * (-k * (T[i] - T_inf))
-    return t, T
+    anzahl = round(t_ende / dt)
+    t = np.linspace(0, t_ende, anzahl + 1)
+    werte = np.zeros(anzahl + 1)
+    werte[0] = anfangswert
+    for k in range(anzahl):
+        werte[k + 1] = werte[k] + dt * rechte_seite(werte[k])
+    return t, werte
 ```
 
-Danach vergleichen wir die analytische Lösung mit dem Euler-Verfahren zu drei
-verschiedenen Schrittweiten.
+Beim Aufruf übergeben wir `laderate` ohne Klammern, denn `euler()` soll die
+Funktion selbst erhalten und sie in jedem Schritt aufrufen. Wir rechnen jetzt
+mit einer Schrittweite von einer Minute.
 
 ```{code-cell} python
-# --- analytische Lösung ---
-t_fein  = np.linspace(0, t_end, 500)
-T_fein  = T_inf + (T0 - T_inf) * np.exp(-k * t_fein)
+# Euler-Verfahren mit einer Schrittweite von 1 min
+t_fein, ladezustand_fein = euler(laderate, 10.0, 1.0, 45.0)
+print(f'Ladezustand nach 45 min: {ladezustand_fein[-1]:.1f} Prozent')
+```
 
-# --- Drei Schrittweiten im Vergleich ---
-schrittweiten = [10.0, 2.0, 0.5]
+Mit $\Delta t = 1\,\text{min}$ sind es nach $45\,\text{min}$ noch 96.8
+Prozent. Das Diagramm zeigt beide Rechnungen und die Anzeige des Autos aus
+Kapitel 9.2.
 
-# --- Euler-Verfahren und Plot ---
-fig, ax = plt.subplots()
-ax.plot(t_fein, T_fein, label='analytisch (Referenz)')
-for dt in schrittweiten:
-    t, T = euler_abkuehlung(T0, T_inf, k, t_end, dt)
-    ax.plot(t, T, marker='o', markersize=4, label=f'Delta t = {dt} min')
+```{code-cell} python
+# Diagramm: Euler-Verfahren mit zwei Schrittweiten und Anzeige des Autos
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.plot(t, ladezustand, marker='o', label='Euler, $\\Delta t = 5$ min')
+ax.plot(t_fein, ladezustand_fein, marker='.',
+        label='Euler, $\\Delta t = 1$ min')
+ax.plot(45, 96, marker='D', color='gray', label='Anzeige (Kapitel 9.2)')
+ax.plot([0, 45], [80, 80], color='gray', linestyle='--', label='80 Prozent')
 ax.set_xlabel('Zeit in min')
-ax.set_ylabel('Temperatur in °C')
-ax.set_title('Temperaturverlauf')
+ax.set_ylabel('Ladezustand in Prozent')
+ax.set_title('Ladezustand mit dem Euler-Verfahren')
 ax.legend()
 ax.grid(True)
-
 plt.show()
 ```
 
-Im Plot sehen wir, dass kleinere Schrittweiten die Euler-Kurve immer näher an
-die analytische Lösung heranbringen. Um das genauer zu quantifizieren,
-betrachten wir nun den Unterschied zwischen numerischer und analytischer Lösung
-zu einem festen Zeitpunkt, z.B. bei $t = 20~\text{min}$. Als **lokaler Fehler**
-bezeichnen wir den Fehler eines einzelnen Euler-Schritts, wenn man annimmt, dass
-der Startwert dieses Schritts exakt ist; der Abstand zwischen numerischer und
-analytischer Lösung nach vielen Schritten heißt **globaler Fehler**. Der im
-nächsten Plot gezeigte Fehler bei $t = 20~\text{min}$ ist also ein globaler
-Fehler.
+Bis $10\,\text{min}$ liegen beide Rechnungen genau aufeinander, denn dort ist
+die Laderate konstant. Danach liegen die Punkte für
+$\Delta t = 5\,\text{min}$ sichtbar höher. Die Kurve für
+$\Delta t = 1\,\text{min}$ kommt der Anzeige schon nahe. Für den Zeitpunkt, an
+dem der Akku 80 Prozent erreicht, ist $\Delta t = 5\,\text{min}$ zu grob: Die
+Werte liegen zu hoch, und es gibt nur alle fünf Minuten einen.
 
-```{code-cell} python
-# --- Berechnung absoluter Fehler bei t = 20 min als Funktion der Schrittweite ---
-schrittweiten = [10.0, 5.0, 2.0, 1.0, 0.5, 0.2, 0.1]
-fehler_bei_20 = []
-T_exakt_20    = T_inf + (T0 - T_inf) * np.exp(-k * 20)
-
-for dt in schrittweiten:
-    t, T = euler_abkuehlung(T0, T_inf, k, t_end, dt)
-    # Gitterpunkt zu t = 20 min
-    idx = int(20.0 / dt)
-    fehler_bei_20.append(abs(T[idx] - T_exakt_20))
-
-# --- Visualisierung ---
-fig, ax = plt.subplots()
-ax.loglog(schrittweiten, fehler_bei_20, marker='o')
-ax.set_xlabel('Schrittweite $\\Delta t$ in min')
-ax.set_ylabel('Absoluter Fehler in °C')
-ax.set_title('Globaler Fehler bei $t = 20$ min')
-ax.grid(True, which='both')
-plt.tight_layout()
-plt.show()
-```
-
-Der Plot des globalen Fehlers zeigt eine typische **Konvergenzgerade** im
-doppelt logarithmischen Maßstab: Halbieren wir die Schrittweite, halbiert sich
-auch der Fehler ungefähr. Das bedeutet einen globalen Fehler von $O(\Delta t)$,
-das Euler-Verfahren hat Konvergenzordnung 1. Zum Vergleich: Die Trapezregel aus
-Kapitel 9 hatte Ordnung $O(\Delta t^2)$. In Abschnitt 10.3 lernen wir Verfahren
-kennen, die Ordnung 4 oder höher erreichen.
-
-```{admonition} Mini-Übung
+```{admonition} Mini-Übung (✩)
 :class: tip
-1. Lassen Sie die Fehler bei 20 min ausgeben. Um welchen Faktor ändert sich der Fehler,
-   wenn die Schrittweite von $\Delta t = 2.0$ auf $\Delta t = 1.0$ min
-   halbiert wird? Stimmt das mit der erwarteten Konvergenzordnung $O(\Delta t)$
-   überein?
-2. Schätzen Sie ohne Code: Welche Schrittweite brauchen Sie ungefähr, damit
-   der Fehler bei $t = 20$ min unter $0.001\,°C$ liegt? Welchen Rechenaufwand
-   (Anzahl Schritte) hätte das?
-3. Das Euler-Verfahren hat Konvergenzordnung 1. Was bedeutet das konkret für
-   die Effizienz: Wie viel mehr Rechenaufwand braucht man, um den Fehler um
-   den Faktor 1000 zu verringern?
+1. Suchen Sie in der Rechnung mit $\Delta t = 1\,\text{min}$ den ersten
+   Zeitpunkt, an dem der Ladezustand mindestens 80 Prozent beträgt. Verwenden
+   Sie wie in Kapitel 9.2 eine Schleife mit `if` und `break`.
+2. Beantworten Sie ohne Code: Welchen Wert hat `ladezustand[3]` in der
+   Rechnung mit $\Delta t = 5\,\text{min}$, und zu welchem Zeitpunkt gehört
+   er?
+3. Beantworten Sie ohne Code: Die ersten beiden Euler-Schritte mit
+   $\Delta t = 5\,\text{min}$ sind exakt, der dritte nicht. Warum?
 ```
 
 ```{code-cell} python
@@ -408,61 +313,197 @@ kennen, die Ordnung 4 oder höher erreichen.
 ````{admonition} Lösung
 :class: tip
 :class: dropdown
-Zu Frage 1: Der Python-Code
+1. Wir durchlaufen die Rechnung mit $\Delta t = 1\,\text{min}$ und brechen
+   beim ersten Treffer ab:
 
-```python
-for dt, f in zip(schrittweiten, fehler_bei_20):
-    print(f'dt = {dt:.1f} --> Fehler (20 min) = {f:.4f}')
-```
+   ```python
+   # Teilaufgabe 1: erster Zeitpunkt mit mindestens 80 Prozent
+   for k in range(len(ladezustand_fein)):
+       if ladezustand_fein[k] >= 80:
+           t_80 = t_fein[k]
+           break
+   print(f'80 Prozent nach {t_80:.0f} min')
+   ```
 
-liefert die Ausgabe
-
-```code
-dt = 10.0 --> Fehler (20 min) = 8.1201
-dt = 5.0 --> Fehler (20 min) = 4.3701
-dt = 2.0 --> Fehler (20 min) = 1.6777
-dt = 1.0 --> Fehler (20 min) = 0.8255
-dt = 0.5 --> Fehler (20 min) = 0.4094
-dt = 0.2 --> Fehler (20 min) = 0.1629
-dt = 0.1 --> Fehler (20 min) = 0.0813
-```
-
-Der Fehler halbiert sich beim Halbieren der Schrittweite (von ca. 1.68 auf
-ca. 0.82 °C). Das entspricht genau der erwarteten Konvergenzordnung $O(\Delta t)$.
-
-Zu Frage 2: Die Tabelle liefert für $t = 20~\text{min}$ bei $\Delta t =
-0.1\,\text{min}$ einen Fehler von etwa $0.0813\,°C$. Für das Euler-Verfahren
-gilt ungefähr
-
-$$\text{Fehler} \approx C\cdot\Delta t \;\Rightarrow\;
-C\approx\frac{0.0813}{0.1}=0.813.$$
-
-Der gewünschte Fehler ist $F = 0.001~^{\circ}\text{C}$ und damit die benötigte
-Schrittweite
-
-$$\Delta t \approx \frac{F}{C} = \frac{0.001}{0.813} \approx
-0.0012~\text{min}.$$
-
-Damit ist der Rechenaufwand für 50 min grob 42.000 Zeitschritte.
-
-Zu Frage 3: Konvergenzordnung 1 bedeutet: um den Fehler um Faktor 1000 zu
-verringern, braucht man 1000-mal mehr Schritte. Das ist sehr teuer. Ein
-Verfahren 4. Ordnung würde nur $1000^{1/4} \approx 5.6$-mal mehr Schritte
-benötigen. Das ist die Hauptmotivation für höhere Verfahren wie Runge-Kutta,
-die wir in Abschnitt 10.3 einführen.
+   Nach dem Euler-Verfahren erreicht der Akku 80 Prozent nach
+   $27\,\text{min}$. Nach $26\,\text{min}$ sind es erst 78.8 Prozent.
+2. `ladezustand[3]` ist der Ladezustand nach drei Schritten, also zum
+   Zeitpunkt `t[3]`, nach $15\,\text{min}$. Er beträgt 60.0 Prozent.
+3. In den ersten beiden Schritten bleibt der Ladezustand unter 50 Prozent, die
+   Laderate ist also wirklich konstant 3.33 Prozentpunkte pro Minute. Der
+   dritte Schritt beginnt bei 43.3 Prozent und rechnet fünf Minuten lang mit
+   der vollen Leistung. Tatsächlich erreicht der Akku aber schon nach
+   $12\,\text{min}$ 50 Prozent, und ab dann drosselt die Ladeelektronik. Der
+   Euler-Schritt sieht davon nichts und liefert zu viel.
 ````
 
-+++
+## Wie genau ist das Euler-Verfahren?
+
+Um den Fehler des Euler-Verfahrens zu messen, brauchen wir einen exakten
+Vergleichswert. Für diese DGL gibt es ihn als Formel.
+
+```{admonition} Aus der Mathematik: exakte Lösung
+:class: note
+Bis $12\,\text{min}$ ist die Laderate konstant, der Ladezustand steigt
+gleichmäßig. Danach führt der Umweg aus dem ersten Abschnitt zur Lösung: Wir
+integrieren $1/r(L)$ über den Ladezustand und lösen nach $L$ auf. In der
+Mathematik heißt diese Methode **Trennung der Variablen**. Mit $t$ in Minuten
+und $L$ in Prozent ergibt sich
+
+$$L(t) = \begin{cases}
+10 + \dfrac{10}{3}\,t & \text{für } t \leq 12, \\[2ex]
+50 + 30 \ln\Bigl(1 + \dfrac{t - 12}{9}\Bigr) & \text{für } t > 12.
+\end{cases}$$
+
+Die Herleitung brauchen wir hier nicht. Für die meisten DGL aus der Praxis
+gibt es keine solche Formel. Dann bleibt nur die Numerik.
+```
+
+Wir schreiben die exakte Lösung als Funktion und werten sie nach
+$45\,\text{min}$ aus.
+
+```{code-cell} python
+def ladezustand_exakt(t):
+    """Exakter Ladezustand in Prozent zum Zeitpunkt t in min."""
+    if t <= 12:
+        return 10 + 10 / 3 * t
+    else:
+        return 50 + 30 * np.log(1 + (t - 12) / 9)
+
+wert_exakt = ladezustand_exakt(45.0)
+print(f'Exakter Ladezustand nach 45 min: {wert_exakt:.2f} Prozent')
+```
+
+Die exakte Lösung liefert 96.21 Prozent. Das passt zur Anzeige von 96 Prozent
+und zur Trapezregel aus Kapitel 9.2. Aus der Formel folgt auch der genaue
+Zeitpunkt für 80 Prozent: $12 + 9\,(e - 1) = 27.46\,\text{min}$. Das
+Euler-Verfahren mit $\Delta t = 1\,\text{min}$ liefert dagegen schon nach
+$27\,\text{min}$ einen Ladezustand von 80.1 Prozent. Es meldet die 80 Prozent
+also etwas zu früh. Mit $\Delta t = 5\,\text{min}$ käme die Meldung dagegen
+erst nach $30\,\text{min}$, obwohl auch diese Werte zu hoch liegen: Nach
+$25\,\text{min}$ fehlen noch knapp 0.04 Prozentpunkte, und den nächsten Wert
+gibt es erst fünf Minuten später.
+
+Jetzt messen wir den Fehler nach $45\,\text{min}$ für verschiedene
+Schrittweiten. Wie in Kapitel 9.3 halbieren wir die Schrittweite immer wieder,
+beginnend bei $5\,\text{min}$. In einer Schleife rufen wir `euler()` für jede
+Schrittweite auf und sammeln die Fehler in einem Array. Den Ladezustand nach
+$45\,\text{min}$ liefert jeweils der letzte Eintrag mit dem Index `-1`.
+
+```{code-cell} python
+# Schrittweiten in min, jedes Mal halbiert
+schrittweiten = np.array([5.0, 2.5, 1.25, 0.625, 0.3125, 0.15625])
+
+# Fehler nach 45 min in Prozentpunkten für jede Schrittweite
+fehler = np.zeros(len(schrittweiten))
+for k in range(len(schrittweiten)):
+    t_k, ladezustand_k = euler(laderate, 10.0, schrittweiten[k], 45.0)
+    fehler[k] = ladezustand_k[-1] - wert_exakt
+
+print('Fehler in Prozentpunkten:', np.round(fehler, 3))
+```
+
+Alle Fehler sind positiv, das Euler-Verfahren liefert also bei jeder
+Schrittweite einen zu hohen Ladezustand. Von Wert zu Wert halbiert sich der
+Fehler ungefähr. Wie in Kapitel 7.2 und 9.3 zeichnen wir ihn doppelt logarithmisch
+über der Schrittweite.
+
+```{code-cell} python
+# Diagramm: Fehler über der Schrittweite, doppelt logarithmisch
+fig, ax = plt.subplots(figsize=(7, 5))
+ax.loglog(schrittweiten, fehler, marker='o', label='Euler-Verfahren')
+ax.set_xlabel('Schrittweite in min')
+ax.set_ylabel('Fehler in Prozentpunkten')
+ax.set_title('Fehler des Ladezustands nach 45 min')
+ax.legend()
+ax.grid(True, which='both')
+plt.show()
+```
+
+Die Schrittweite wird von $5$ auf $0.16\,\text{min}$ um den Faktor 32
+kleiner, das sind anderthalb Zehnerpotenzen. Der Fehler fällt von 2.8 auf
+0.086 Prozentpunkte, also ebenfalls um anderthalb Zehnerpotenzen. Die
+Steigung der Geraden ist 1. Das Euler-Verfahren hat die **Fehlerordnung 1**:
+Halbieren wir die Schrittweite, halbiert sich auch der Fehler ungefähr. Das
+passt dazu,
+dass es auf dem Vorwärtsdifferenzenquotienten beruht, der in Kapitel 7.2
+ebenfalls die Fehlerordnung 1 hatte.
+
+Anschaulich lässt sich das so verstehen: Jeder Schritt, in dem sich die
+Laderate ändert, macht einen kleinen Fehler, weil die Laderate am Anfang nicht
+für den ganzen Schritt gilt. Dieser
+Fehler ist die Schrittweite mal der Fehler des Vorwärtsdifferenzenquotienten.
+Beide sind proportional zur Schrittweite, der Fehler pro Schritt sinkt deshalb
+mit dem Quadrat der Schrittweite. Halbieren wir die Schrittweite,
+brauchen wir aber doppelt so viele Schritte, und die Fehler summieren sich.
+Übrig bleibt ein Fehler, der proportional zur Schrittweite ist.
+
+```{admonition} Hinweis: Fehlerordnung 1 ist teuer
+:class: note
+Für eine zehnmal so genaue Lösung braucht das Euler-Verfahren zehnmal so viele
+Schritte. Ist die rechte Seite der DGL aufwendig zu berechnen oder die
+Simulationsdauer lang, kostet das schnell zu viel Rechenzeit.
+```
+
+```{admonition} Mini-Übung (✩)
+:class: tip
+1. Berechnen Sie mit `euler()` den Fehler nach $45\,\text{min}$ für die
+   Schrittweite $\Delta t = 0.1\,\text{min}$. Wie viele Schritte rechnet das
+   Euler-Verfahren dabei?
+2. Beantworten Sie ohne Code: Das Navigationssystem soll den Ladezustand nach
+   $45\,\text{min}$ auf 0.01 Prozentpunkte genau vorhersagen. Schätzen Sie mit
+   dem Ergebnis aus Teilaufgabe 1, welche Schrittweite das Euler-Verfahren
+   dafür braucht und wie viele Schritte das sind.
+3. Beantworten Sie ohne Code: Die Trapezregel aus Kapitel 9.3 hat die
+   Fehlerordnung 2. Um welchen Faktor würde der Fehler eines Verfahrens mit
+   Fehlerordnung 2 sinken, wenn wir die Schrittweite durch zehn teilen? Und
+   beim Euler-Verfahren?
+```
+
+```{code-cell} python
+# Code-Zelle
+```
+
+````{admonition} Lösung
+:class: tip
+:class: dropdown
+1. Wir rufen `euler()` mit der neuen Schrittweite auf:
+
+   ```python
+   # Teilaufgabe 1: Fehler nach 45 min für dt = 0.1 min
+   t_01, ladezustand_01 = euler(laderate, 10.0, 0.1, 45.0)
+   fehler_01 = ladezustand_01[-1] - wert_exakt
+   print(f'Fehler: {fehler_01:.3f} Prozentpunkte')
+   print(f'Anzahl der Schritte: {len(t_01) - 1}')
+   ```
+
+   Der Fehler beträgt 0.055 Prozentpunkte bei 450 Schritten.
+2. Der Fehler soll um den Faktor $0.055 / 0.01 = 5.5$ kleiner werden. Bei
+   Fehlerordnung 1 muss dafür auch die Schrittweite um den Faktor 5.5 kleiner
+   werden, also $0.1 / 5.5 \approx 0.018\,\text{min}$. Das sind etwa
+   $450 \cdot 5.5 \approx 2500$ Schritte.
+3. Bei Fehlerordnung 2 sinkt der Fehler um den Faktor $10^2 = 100$, beim
+   Euler-Verfahren nur um den Faktor 10. Ein Verfahren höherer Ordnung kommt
+   also mit viel weniger Schritten zur selben Genauigkeit.
+````
 
 ## Zusammenfassung und Ausblick
 
 Eine gewöhnliche Differentialgleichung 1. Ordnung verknüpft eine unbekannte
-Funktion mit ihrer Ableitung: $\dot{T} = f(t, T)$. Das explizite Euler-Verfahren
-löst sie schrittweise: vom aktuellen Zustand $T_i$ wird die Steigung $f(t_i,
-T_i)$ berechnet und ein Schritt der Länge $\Delta t$ ausgeführt. Das Verfahren
-ist einfach zu implementieren, hat aber Konvergenzordnung 1: für eine zehnfache
-Genauigkeit braucht man zehnmal mehr Schritte.
+Funktion mit ihrer ersten Ableitung. Beim Laden hängt die Änderungsrate des
+Ladezustands vom Ladezustand selbst ab. Deshalb können wir die Leistung nicht
+wie in Kapitel 9 über der Zeit integrieren. Weil die DGL autonom ist, gibt es
+hier noch einen Umweg über den Ladezustand. Hängt die Laderate auch von der
+Akkutemperatur ab, versagt er. Für unsere Laderate legen DGL und
+Anfangsbedingung die Lösung eindeutig fest. Das explizite
+Euler-Verfahren ersetzt die Ableitung durch den Vorwärtsdifferenzenquotienten
+und rechnet Schritt für Schritt: $L_{k+1} = L_k + \Delta t \cdot r(L_k)$.
+Weil die Laderate am Anfang jedes Schritts für den ganzen Schritt gilt,
+liefert das Verfahren bei sinkender Laderate einen zu hohen Ladezustand. Das
+Euler-Verfahren hat die Fehlerordnung 1: Halbieren wir die Schrittweite,
+halbiert sich der Fehler ungefähr.
 
-Im nächsten Abschnitt lernen wir `scipy.integrate.solve_ivp()` kennen, das mit
-einem Runge-Kutta-Verfahren arbeitet und bei gleichem Rechenaufwand eine
-vielfach höhere Genauigkeit erreicht.
+In Kapitel 10.2 wenden Sie die Funktion `euler()` auf einen Tank an, der
+leerläuft. Sie müssen dafür nur eine neue rechte Seite schreiben. In Kapitel
+10.3 lernen wir mit `solve_ivp()` ein Werkzeug aus SciPy kennen, das mit einem
+Verfahren höherer Ordnung arbeitet und die Schrittweite selbst wählt.

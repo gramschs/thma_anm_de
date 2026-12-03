@@ -427,10 +427,12 @@ EN-Repo erkennt Applet-Blöcke an genau diesen beiden Zeilen.
 ## Admonition-Blöcke
 
 - `attention` für Lernziele (als Checkliste mit `* [ ]`)
-- `note` für Definitionen und Erläuterungen von Fachbegriffen
+- `note` für Definitionen, Erläuterungen von Fachbegriffen, Hinweise und
+  Stolperfallen
 - `tip` für Mini-Übungen, Vertiefungsprojekte, Teilschritte, Zusatzaufgaben,
   Übungsaufgaben und alle zugehörigen Lösungen
-- `warning` für Hinweise und Stolperfallen
+- Kein `warning`: Es hat dasselbe Gelb wie die Lernziele. Jede Farbe hat eine
+  feste Bedeutung: gelb Lernziele, grün Übungen, blau Wichtiges.
 - `dropdown` für Videos, Tipps und alle Lösungen; Lösungen enthalten immer Code
   **und** eine kurze Erklärung des fachlichen Ergebnisses
 

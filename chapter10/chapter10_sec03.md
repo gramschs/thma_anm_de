@@ -4,171 +4,161 @@ kernelspec:
   display_name: 'Python 3'
 ---
 
-# 10.3 Das Runge-Kutta-Verfahren
+# 10.3 Erwärmung eines Elektromotors
 
-```{admonition} Warnung
-:class: warning
-Dieses Kapitel befindet sich derzeit im Umbau und wird rechtzeitig vor der Vorlesung im WiSe 2026/27 zur Verfügung stehen.
-```
+Ein Elektromotor treibt ein Förderband an. Ein kleiner Teil der aufgenommenen
+Leistung geht im Motor verloren und wird zu Wärme. Laut Datenblatt darf die
+Wicklung höchstens $130\,°\text{C}$ warm werden, sonst altert ihre Isolierung
+schnell. Auf dem Prüfstand dauert ein Erwärmungslauf mehrere Stunden. *Können
+wir vorher ausrechnen, wie warm der Motor wird und wie lange er eine Überlast
+verträgt?*
 
-In Abschnitt 10.1 haben wir das Euler-Verfahren als Schleife implementiert.
-In Abschnitt 10.2 haben wir gesehen, dass zu große Schrittweiten
-unphysikalische Ergebnisse erzeugen, und dass selbst bei kleinen Schrittweiten
-ein merklicher Fehler bleibt. Beide Probleme lassen sich mit
-`scipy.integrate.solve_ivp()` lösen. Die Funktion löst dieselbe DGL, wählt die
-Schrittweite aber automatisch und nutzt intern das
-**Runge-Kutta-Verfahren der Ordnung 4/5** (RK45): ein Verfahren, das pro Schritt
-zwar mehr Rechenaufwand kostet als Euler, aber eine drastisch höhere Genauigkeit
-erreicht.
+Die Temperatur des Motors folgt einer Differentialgleichung, und in Kapitel
+10.1 haben wir solche DGL mit dem Euler-Verfahren gelöst. Das Euler-Verfahren
+hat aber nur die Fehlerordnung 1 und braucht für genaue Ergebnisse sehr viele
+Schritte. In diesem Kapitel lernen wir mit `solve_ivp()` ein Werkzeug aus
+SciPy kennen. Es arbeitet mit einem Verfahren höherer Ordnung und wählt die
+Schrittweite selbst.
 
 ## Lernziele
 
 ```{admonition} Lernziele
 :class: attention
-* [ ] Sie können `scipy.integrate.solve_ivp()` mit dem Solver `RK45` aufrufen
-  und die Rückgabefelder `sol.t`, `sol.y` und `sol.success` auslesen.
-* [ ] Sie wissen, warum `f(t, y)` eine bestimmte Signatur haben muss, und
-  können diese Funktion für eine skalare DGL korrekt schreiben.
-* [ ] Sie können erklären, was **adaptive Schrittweite** bedeutet, und
-  begründen, warum sie effizienter ist als eine feste Schrittweite.
-* [ ] Sie können eine **nicht-autonome Differentialgleichung** (rechte Seite
-  hängt explizit von $t$ ab) mit `solve_ivp()` lösen.
+* [ ] Sie können die rechte Seite einer DGL als Funktion `f(t, y)` schreiben
+  und die DGL mit `solve_ivp()` lösen.
+* [ ] Sie können mit `t_eval` die Ausgabezeitpunkte festlegen und die Lösung
+  aus `loesung.t` und `loesung.y` auslesen.
+* [ ] Sie können die Idee des **Runge-Kutta-Verfahrens** und der **adaptiven
+  Schrittweite** erklären.
+* [ ] Sie können eine **nichtautonome** DGL lösen und begründen, warum dabei
+  `max_step` nötig sein kann.
 ```
 
-+++
+## Wie warm wird der Motor im Dauerbetrieb?
 
-## solve_ivp für das Abkühlproblem
-
-*Wie viel einfacher kann man eine DGL lösen?* Wir nehmen dasselbe Kühlproblem
-aus Abschnitt 10.1 und lösen es mit `solve_ivp()`. Dazu importieren wir zunächst
-die notwendigen Module und definieren die Abkühlung als Funktion.
+Bei Nennlast entsteht im Motor eine Verlustleistung von $600\,\text{W}$. Die
+Wärme bleibt zunächst in Eisen und Kupfer gespeichert. Die **Wärmekapazität**
+gibt an, wie viel Energie den Motor um ein Kelvin erwärmt. Bei unserem Motor
+sind das $12000\,\text{J/K}$. Über das Gehäuse gibt der Motor Wärme an die
+Luft ab, und zwar umso mehr, je wärmer er ist. Wie bei der Mehrschichtwand in
+Kapitel 3.3 beschreibt das ein **thermischer Widerstand**. Er beträgt
+$0.15\,\text{K/W}$: Pro $0.15\,\text{K}$ Temperaturunterschied zur Umgebung
+fließt $1\,\text{W}$ ab. Die Umgebung hat $25\,°\text{C}$.
 
 ```{code-cell} python
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.style as style
 from scipy.integrate import solve_ivp
-style.use('seaborn-v0_8')
 
-# --- Dieselben Parameter wie in Abschnitt 10.1 ---
-T0_wert = 80.0   # Anfangstemperatur in °C
-T_inf   = 20.0   # Umgebungstemperatur in °C
-k       = 0.1    # Abkühlkonstante in 1/min
-
-# --- Rechte Seite der DGL als Python-Funktion ---
-# Pflichtformat: f(t, y)  ->  t ist Skalar, y ist Array
-# Auch für eine skalare DGL: y = [T_aktuell], Rückgabe = [dT/dt]
-# Wichtig: t steht an erster Stelle, auch wenn die DGL autonom ist (kein t auf der rechten Seite).
-def f_abkuehlung(t, y):
-    T_aktuell = y[0]                      # Temperatur aus dem Zustandsvektor
-    dTdt = -k * (T_aktuell - T_inf)       # Newtonsche Abkühlungsrate
-    return [dTdt]                         # Rückgabe als Liste mit einem Eintrag
+# Daten des Motors
+verlust_nennlast = 600.0     # Verlustleistung bei Nennlast in W
+waermewiderstand = 0.15      # thermischer Widerstand in K/W
+waermekapazitaet = 12000.0   # Wärmekapazität in J/K
+umgebung = 25.0              # Umgebungstemperatur in °C
 ```
 
-`solve_ivp()` erfordert einige Argumente. Wir übergeben nicht nur die
-Differentialgleichung als Funktion `f_abkuehlung`, sondern auch das
-Integrationsintervall `t_span`, die Anfangsbedingung `y0` und die Zeitpunkte
-`t_eval`, zu denen die Lösung der Differentialgleichung ausgewertet werden soll.
+Vereinfacht nehmen wir an, dass der ganze Motor dieselbe Temperatur hat wie
+die Wicklung. In jeder Sekunde entsteht die Verlustleistung $P_V$, und die
+Leistung
+$(T - T_U)/R_\text{th}$ fließt ab. Die Differenz erwärmt den Motor. Mit der
+Wärmekapazität $C$ ergibt sich die DGL
+
+$$C\,\dot{T}(t) = P_V - \frac{T(t) - T_U}{R_\text{th}}, \qquad
+T(0) = 25\,°\text{C}.$$
+
+Der Motor startet kalt, also mit Umgebungstemperatur. Auf Dauer wird er nicht
+beliebig warm. Er hört auf, sich zu erwärmen, wenn genauso viel Wärme abfließt
+wie entsteht. Dann ist $\dot{T} = 0$, und es folgt
+$T = T_U + P_V R_\text{th} = 25 + 600 \cdot 0.15 = 115\,°\text{C}$. Das liegt
+unter der Grenze von $130\,°\text{C}$. Wie schnell sich der Motor dieser
+Temperatur nähert, verrät uns erst die Lösung der DGL.
+
+Für `solve_ivp()` schreiben wir die rechte Seite als Python-Funktion. Dabei
+gibt es einen Unterschied zu `euler()` aus Kapitel 10.1. `solve_ivp()` ruft die
+rechte Seite immer mit zwei Argumenten auf: zuerst die Zeit `t`, dann die
+gesuchte Größe. Die Funktion muss `t` annehmen, auch wenn sie es wie hier gar
+nicht braucht. Die Temperatur kommt dabei als Array mit einem Eintrag an.
+Weil wir damit nur rechnen, gibt die Funktion ebenfalls ein Array mit einem
+Eintrag zurück, und genau das erwartet `solve_ivp()`.
 
 ```{code-cell} python
-# --- solve_ivp Aufruf ---
-# fun:    rechte Seite der DGL, Signatur f(t, y)
-# t_span: Integrationsintervall als Tupel (Anfang, Ende)
-# y0:     Anfangsbedingung als Liste; y0 = [T0] für eine skalare DGL
-# t_eval: gewünschte Ausgabezeitpunkte (intern werden andere Punkte berechnet)
-t_auswertung = np.linspace(0, 50, 501)
-sol = solve_ivp(fun=f_abkuehlung, t_span=(0, 50), y0=[T0_wert], t_eval=t_auswertung)
+def erwaermung(t, temperatur):
+    """Temperaturänderung des Motors in K/s zum Zeitpunkt t in s.
+
+    Reihenfolge der Argumente für solve_ivp(): zuerst t, dann die Temperatur.
+    """
+    abgabe = (temperatur - umgebung) / waermewiderstand
+    return (verlust_nennlast - abgabe) / waermekapazitaet
 ```
 
-Nachdem die Differentialgleichung gelöst wurde, können wir die Lösung über die
-Attribute einsehen.
+`solve_ivp()` erhält die rechte Seite ohne Klammern, das Zeitintervall als
+Tupel `(Anfang, Ende)` und den Anfangswert als Liste. Wir rechnen in Sekunden
+und simulieren zwei Stunden, also $7200\,\text{s}$. Das Ergebnis ist ein
+Objekt mit mehreren Attributen. `loesung.t` enthält die Zeitpunkte und
+`loesung.y` die Temperaturen.
 
 ```{code-cell} python
-# --- Rückgabe auslesen ---
-# sol.t:    Ausgabezeitpunkte (= t_auswertung, da t_eval angegeben)
-# sol.y:    Array der Form (Anzahl_Zustände, Anzahl_Zeitpunkte)
-# sol.y[0]: erster Zustand (Temperatur) über die Zeit
-# sol.success: True wenn die Integration erfolgreich war
-print(f"Integration erfolgreich:  {sol.success}")
-print(f"sol.y.shape:              {sol.y.shape}  "
-      f"--> {sol.y.shape[0]} Zustand, {sol.y.shape[1]} Zeitpunkte")
+# Motor zwei Stunden lang simulieren, Zeit in s
+loesung = solve_ivp(erwaermung, (0, 7200), [25.0])
+
+# loesung.success ist True, wenn die Rechnung geklappt hat
+print('Rechnung erfolgreich:', loesung.success)
+for k in range(len(loesung.t)):
+    print(f'{loesung.t[k] / 60:6.1f} min  {loesung.y[0, k]:6.1f} °C')
 ```
 
-Als nächstes analysieren wir die Genauigkeit der numerischen Lösung und
-vergleichen dazu die Temperatur nach 10 min Abkühlung mit der exakten Lösung.
+`solve_ivp()` liefert nur neun Zeitpunkte. Nach zwei Stunden hat der Motor
+$113.3\,°\text{C}$ und nähert sich langsam den $115\,°\text{C}$. Warum die
+Zeitpunkte so ungleichmäßig verteilt sind, klären wir im nächsten Abschnitt.
+
+`loesung.y` ist ein zweidimensionales Array. Es hat eine Zeile für jede
+gesuchte Größe und eine Spalte für jeden Zeitpunkt. Hier gibt es nur die
+Temperatur, also nur die Zeile `loesung.y[0]`. Mehrere Zeilen brauchen wir in
+Kapitel 11, wenn wir mehrere Größen gleichzeitig suchen.
+
+Für ein glattes Diagramm sind neun Punkte zu wenig. Mit dem Argument
+**`t_eval`** geben wir vor, zu welchen Zeitpunkten `solve_ivp()` die
+Temperatur ausgeben soll, hier einmal pro Minute. Die Rechenschritte bleiben
+dieselben. `solve_ivp()` berechnet die Werte zwischen den Schritten mit einer
+Interpolation, die zum Verfahren passt.
 
 ```{code-cell} python
-# --- Genauigkeitsvergleich bei t = 10 min ---
-# t_auswertung[100] = 10.0 min (linspace(0,50,501), Abstand = 0.1 min)
-T_exakt_10  = T_inf + (T0_wert - T_inf) * np.exp(-k * 10.0)
-T_ivp_10    = sol.y[0, 100]
-
-# Euler mit dt = 5 min als Referenz (zwei Schritte bis t = 10 min)
-T_euler_05  = T0_wert + 5.0 * (-k * (T0_wert - T_inf))   # t = 5 min
-T_euler_10  = T_euler_05 + 5.0 * (-k * (T_euler_05 - T_inf))  # t = 10 min
-
-print(f"Temperatur bei t = 10 min:")
-print(f"  Analytisch:         {T_exakt_10:.4f} °C")
-print(f"  solve_ivp (RK45):   {T_ivp_10:.4f} °C  "
-      f"  Fehler: {abs(T_ivp_10 - T_exakt_10):.2e} °C")
-print(f"  Euler (dt = 5 min): {T_euler_10:.4f} °C  "
-      f"  Fehler: {abs(T_euler_10 - T_exakt_10):.4f} °C")
+# Ausgabe einmal pro Minute, Zeit in s
+zeitpunkte = np.linspace(0, 7200, 121)
+loesung_fein = solve_ivp(erwaermung, (0, 7200), [25.0], t_eval=zeitpunkte)
 ```
 
-Das Ergebnis ist eindeutig: `solve_ivp()` erreicht einen Fehler von unter
-0.01 °C, während Euler mit $\Delta t = 5\,\text{min}$ mehr als 7 °C daneben
-liegt. Wie viele Schritte `solve_ivp()` dafür intern benötigt, sehen wir im
-nächsten Unterabschnitt.
+Im Diagramm zeigen wir beide Rechnungen, die Endtemperatur von
+$115\,°\text{C}$ und die Grenze von $130\,°\text{C}$.
 
 ```{code-cell} python
-# Euler mit dt = 5 min für den Vergleichsplot
-T0_wert = 80.0; T_inf = 20.0; k = 0.1
-n_e = 10; dt_e = 5.0
-t_euler = np.linspace(0, 50, n_e + 1)
-T_euler = np.zeros(n_e + 1)
-T_euler[0] = T0_wert
-for i in range(n_e):
-    T_euler[i+1] = T_euler[i] + dt_e * (-k * (T_euler[i] - T_inf))
-
-# Analytische Referenz
-t_eval = sol.t
-T_exakt = T_inf + (T0_wert - T_inf) * np.exp(-k * t_eval)
-
-# Visualisierung
-fig, ax = plt.subplots()
-ax.plot(t_eval, T_exakt, label='analytisch (Referenz)')
-ax.plot(t_eval, sol.y[0], linestyle=':', label='solve_ivp (RK45)')
-ax.plot(t_euler, T_euler, marker='o', label='Euler ($\\Delta t = 5$ min)')
+# Diagramm: Temperatur über der Zeit
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.plot(loesung.t / 60, loesung.y[0], marker='o', label='ohne t_eval')
+ax.plot(loesung_fein.t / 60, loesung_fein.y[0], label='mit t_eval')
+ax.plot([0, 120], [115, 115], color='gray', linestyle='--',
+        label='Endtemperatur')
+ax.plot([0, 120], [130, 130], color='red', linestyle='--', label='Grenze')
 ax.set_xlabel('Zeit in min')
 ax.set_ylabel('Temperatur in °C')
-ax.set_title('Vergleich: Euler vs. solve_ivp vs. analytisch')
+ax.set_title('Erwärmung bei Nennlast')
 ax.legend()
 ax.grid(True)
-plt.tight_layout()
 plt.show()
 ```
 
-Die Euler-Linie (durchgezogen mit Kreismarkern) weicht sichtbar von der
-analytischen Referenz ab; die gepunktete `solve_ivp()`-Linie liegt darauf.
+Die Verbindungslinien zwischen den neun Punkten sind eckig, die Kurve mit
+`t_eval` ist glatt. Der Motor erwärmt sich anfangs schnell, dann immer
+langsamer. Nach einer halben Stunde hat er knapp $82\,°\text{C}$. Im
+Dauerbetrieb bei Nennlast bleibt er sicher unter der Grenze.
 
-**Hinweis**: `solve_ivp()` erwartet immer die Signatur `f(t, y)`, wobei `t` an
-erster Stelle steht und `y` ein Array ist. Für eine skalare DGL ist `y` ein
-Array mit einem Element. Häufige Fehler sind:
-
-* `f(y)` ohne `t`,
-* `f(y, t)` in falscher Reihenfolge, oder
-* `y` wie einen Skalar behandeln ohne `y[0]` zu schreiben.
-
-```{admonition} Mini-Übung
+```{admonition} Mini-Übung (✩)
 :class: tip
-1. Was ist `sol.y.shape` in unserem Beispiel? Erklären Sie die beiden
-   Dimensionen. Was würde `sol.y.shape` sein, wenn die DGL drei Zustandsgrößen
-   hätte?
-2. Was erwartet man für den Temperaturverlauf, wenn die Anfangstemperatur
-   unter der Umgebungstemperatur liegt? Probieren Sie `y0=[5.0]` aus.
-   Sagen Sie das Ergebnis zuerst voraus, bevor Sie den Code ausführen.
-3. Warum gibt `f_abkuehlung()` eine Liste `[dTdt]` zurück und keinen Skalar `dTdt`,
-   obwohl die DGL nur eine Zustandsgröße hat?
+1. Beantworten Sie ohne Code: Welche Temperatur erreicht der Motor auf Dauer,
+   wenn seine Verlustleistung $800\,\text{W}$ beträgt?
+2. Beantworten Sie ohne Code: Welche Form hat `loesung_fein.y`? Mit welchem
+   Index greifen Sie auf die Temperatur nach einer Stunde zu?
+3. Geben Sie die Temperatur nach einer Stunde mit `print()` aus.
 ```
 
 ```{code-cell} python
@@ -178,147 +168,143 @@ Array mit einem Element. Häufige Fehler sind:
 ````{admonition} Lösung
 :class: tip
 :class: dropdown
-Zu Frage 1: `sol.y.shape = (1, 501)`. Die erste Dimension (1) ist die Anzahl
-der Zustandsgrößen (hier nur Temperatur), die zweite (501) ist die Anzahl der
-Ausgabezeitpunkte. Bei drei Zustandsgrößen wäre `sol.y.shape = (3, 501)`;
-der Zugriff auf den dritten Zustand erfolgte dann über `sol.y[2]`.
+1. Der Motor erwärmt sich nicht mehr, wenn genauso viel Wärme abfließt wie
+   entsteht. Dann gilt
+   $T = 25 + 800 \cdot 0.15 = 145\,°\text{C}$. Das liegt über der Grenze von
+   $130\,°\text{C}$.
+2. `loesung_fein.y` hat die Form `(1, 121)`: eine Zeile für die Temperatur
+   und 121 Spalten für die Minuten 0 bis 120. Die Temperatur nach einer Stunde
+   steht in Spalte 60, also in `loesung_fein.y[0, 60]`.
+3. Wir geben den Eintrag aus Teilaufgabe 2 aus:
 
-Zu Frage 2: Die Temperatur steigt von 5 °C auf 20 °C, weil die rechte Seite
-$f = -k(T - T_\infty) = -k(5 - 20) = +1.5\,°C/\text{min}$ positiv ist.
-Die DGL treibt $T$ immer in Richtung $T_\infty$, unabhängig davon ob man
-von oben oder unten startet.
+   ```python
+   # Teilaufgabe 3: Temperatur nach einer Stunde
+   temperatur_1h = loesung_fein.y[0, 60]
+   print(f'Temperatur nach 1 h: {temperatur_1h:.1f} °C')
+   ```
 
-```python
-from scipy.integrate import solve_ivp
-import numpy as np
-
-T_inf = 20.0; k = 0.1
-def f_abkuehlung(t, y):
-    return [-k * (y[0] - T_inf)]
-
-sol_kalt = solve_ivp(f_abkuehlung, t_span=(0, 50), y0=[5.0],
-                     t_eval=np.linspace(0, 50, 501))
-print(f"T(0) = {sol_kalt.y[0, 0]:.1f} °C")
-print(f"T(30) = {sol_kalt.y[0, 300]:.2f} °C")
-```
-
-Ausgabe:
-```code
-T(0) = 5.0 °C
-T(30) = 19.25 °C
-```
-
-Zu Frage 3: `solve_ivp()` ist für Systeme von Differentialgleichungen ausgelegt.
-Es erwartet immer eine Liste oder ein Array als Rückgabe, auch wenn nur eine
-Zustandsgröße vorliegt. Das ermöglicht dieselbe Schnittstelle für skalare
-Differentialgleichungen und für Systeme wie in Kapitel 11.
+   Nach einer Stunde hat der Motor $102.8\,°\text{C}$.
 ````
 
-+++
+## Wie genau rechnet solve_ivp()?
 
-## Adaptive Schrittweite: wie RK45 intern arbeitet
+Um den Fehler zu messen, brauchen wir wie in Kapitel 10.1 einen exakten
+Vergleichswert. Für diese DGL gibt es ihn als Formel.
 
-Das Euler-Verfahren benutzt eine feste, vom Anwender gewählte Schrittweite.
-RK45 geht anders vor: Es schätzt bei jedem Schritt den lokalen Fehler ab
-und verkleinert oder vergrößert die Schrittweite automatisch. Wo die
-Lösung sich schnell ändert, werden kleine Schritte gewählt; wo sie fast
-konstant ist, können große Schritte genügen.
-
-```{code-cell} python
-# --- solve_ivp OHNE t_eval: zeigt die tatsächlich verwendeten internen Schritte ---
-sol_intern = solve_ivp(f_abkuehlung, t_span=(0, 50), y0=[T0_wert])
-
-print(f"Anzahl interner Zeitpunkte (RK45):  {len(sol_intern.t)}")
-print()
-print("Schrittweiten (Differenz benachbarter interner Zeitpunkte):")
-dt_intern = np.diff(sol_intern.t)
-for i, (ti, dti) in enumerate(zip(sol_intern.t[:-1], dt_intern)):
-    print(f"  Schritt {i+1:2d}: t = {ti:5.2f} --> {sol_intern.t[i+1]:5.2f} min  "
-          f"(Δt = {dti:.4f} min)")
-
-print()
-print(f"Kleinste Schrittweite:  {dt_intern.min():.4f} min")
-print(f"Größte Schrittweite:    {dt_intern.max():.4f} min")
-```
-
-Zusätzlich visualisieren wir die Schrittweiten.
-
-```{code-cell} python
-# --- Visualisierung der internen Schrittweiten ---
-t_fein  = np.linspace(0, 50, 500)
-T_fein  = T_inf + (T0_wert - T_inf) * np.exp(-k * t_fein)
-
-fig, ax = plt.subplots()
-ax.plot(t_fein, T_fein, label='analytisch')
-ax.scatter(sol_intern.t, sol_intern.y[0], color='red',
-                label=f'Interne RK45-Schritte ({len(sol_intern.t)} Punkte)')
-ax.set_xlabel('Zeit in min')
-ax.set_ylabel('Temperatur in °C')
-ax.set_title('RK45: interne Auswertungspunkte')
-ax.legend()
-ax.grid(True)
-plt.tight_layout()
-plt.show()
-```
-
-Die intern benötigten Schritte vergleichen wir mit der Anzahl an Schritten, die
-das Euler-Verfahren für eine festgelegte Schrittweit braucht.
-
-```{code-cell} python
-# --- Effizienzvergleich: Anzahl Schritte vs. Fehler bei t = 10 min ---
-T_exakt_10 = T_inf + (T0_wert - T_inf) * np.exp(-k * 10.0)
-
-# Euler: verschiedene dt, jeweils Schritte bis t = 10 min
-print(f"{'Methode                  ':}  {'Schritte   ':}  {'Fehler bei t=10 [°C]'}")
-print("-" * 62)
-for dt in [5.0, 2.0, 0.5, 0.1]:
-    n_10 = int(10.0 / dt)   # Anzahl Schritte bis t = 10 min
-    T  = T0_wert
-    for _ in range(n_10):
-        T = T + dt * (-k * (T - T_inf))
-    print(f"Euler (dt = {dt:.1f} min)       {n_10:4d} \t\t {abs(T - T_exakt_10):.4f}")
-
-# solve_ivp (ebenfalls bis t = 10 min)
-sol_10 = solve_ivp(f_abkuehlung, t_span=(0, 10), y0=[T0_wert])
-print()
-print(f"{'solve_ivp (RK45)'}           {len(sol_10.t)}            "
-      f"{abs(sol_10.y[0, -1] - T_exakt_10):.4f}")
-```
-
-Schon mit 4 internen Schritten liegt `solve_ivp()` deutlich näher an der
-analytischen Lösung als Euler selbst mit $\Delta t = 0{,}1$ min (100 Schritte
-bis $t = 10$ min). Der Unterschied liegt im Algorithmus: Euler
-approximiert die Ableitung durch einen einzigen Wert am linken Intervallrand.
-RK45 wertet die rechte Seite $f(t, y)$ innerhalb jedes Schrittes an mehreren
-Zwischenpunkten aus, kombiniert diese gewichtet und erzeugt so eine Näherung
-höherer Ordnung (hier 4./5. Ordnung), mit deutlich kleinerem globalen Fehler
-als beim Euler-Verfahren $O(\Delta t)$.
-
-```{admonition} Methodenvergleich
+```{admonition} Aus der Mathematik: exakte Lösung
 :class: note
-| Methode | Konvergenzordnung | Schrittwahl |
-|---|---|---|
-| Euler | $O(\Delta t)$ | fest, manuell |
-| RK45 in `solve_ivp()` | $O(\Delta t^5)$ (Lösung) | adaptiv, automatisch |
+Die Temperatur nähert sich der Endtemperatur
+$T_U + P_V R_\text{th} = 115\,°\text{C}$ exponentiell:
 
-Halbiert man die Schrittweite, sinkt der Fehler bei Euler ungefähr auf die
-Hälfte, bei einem Verfahren 5. Ordnung etwa um den Faktor $2^5 =32$. RK45 liegt
-in dieser Größenordnung; die adaptive Schrittweitensteuerung beeinflusst die
-tatsächliche Schrittweite zusätzlich.
+$$T(t) = T_U + P_V R_\text{th}\,\bigl(1 - e^{-t/(R_\text{th} C)}\bigr).$$
+
+Das Produkt $R_\text{th} C = 0.15 \cdot 12000 = 1800\,\text{s}$ heißt
+**Zeitkonstante**. Nach einer Zeitkonstante, also nach $30\,\text{min}$, hat
+der Motor knapp zwei Drittel der Erwärmung hinter sich.
 ```
 
-```{admonition} Mini-Übung
+Wir schreiben die exakte Lösung als Funktion. Weil `np.exp()` auch mit Arrays
+rechnet, können wir sie an allen Zeitpunkten von `loesung` auf einmal
+auswerten. Das Attribut `loesung.nfev` zählt, wie oft `solve_ivp()` die rechte
+Seite aufgerufen hat. Die Abkürzung steht für *number of function
+evaluations*.
+
+```{code-cell} python
+def temperatur_exakt(t):
+    """Exakte Temperatur des Motors in °C zum Zeitpunkt t in s."""
+    zeitkonstante = waermewiderstand * waermekapazitaet
+    anstieg = verlust_nennlast * waermewiderstand
+    return umgebung + anstieg * (1 - np.exp(-t / zeitkonstante))
+
+# Größter Fehler an den neun Zeitpunkten
+fehler_ivp = np.max(np.abs(loesung.y[0] - temperatur_exakt(loesung.t)))
+print(f'Größter Fehler: {fehler_ivp:.3f} K')
+print(f'Aufrufe der rechten Seite: {loesung.nfev}')
+```
+
+Mit 50 Aufrufen der rechten Seite liegt `solve_ivp()` an den neun Zeitpunkten
+höchstens $0.015\,\text{K}$ daneben. Zum Vergleich rechnen wir mit dem Euler-Verfahren
+aus Kapitel 10.1 und einer Schrittweite von einer Minute. `euler()` erwartet
+eine rechte Seite mit nur einem Argument. Wir verpacken `erwaermung()` deshalb
+in eine Funktion, die die Zeit weglässt. Weil unsere DGL autonom ist, spielt
+die Zeit keine Rolle. Wir übergeben einfach 0.
+
+```{code-cell} python
+# Euler-Verfahren aus Kapitel 10.1
+def euler(rechte_seite, anfangswert, dt, t_ende):
+    """Löst eine autonome DGL 1. Ordnung mit dem expliziten Euler-Verfahren.
+
+    dt muss t_ende ohne Rest teilen. Gibt die Zeitpunkte und die
+    Näherungswerte als Arrays zurück.
+    """
+    anzahl = round(t_ende / dt)
+    t = np.linspace(0, t_ende, anzahl + 1)
+    werte = np.zeros(anzahl + 1)
+    werte[0] = anfangswert
+    for k in range(anzahl):
+        werte[k + 1] = werte[k] + dt * rechte_seite(werte[k])
+    return t, werte
+
+def erwaermung_euler(temperatur):
+    """Rechte Seite für euler(): ohne die Zeit als Argument."""
+    return erwaermung(0, temperatur)
+```
+
+Jeder Euler-Schritt ruft die rechte Seite genau einmal auf.
+
+```{code-cell} python
+# Euler-Verfahren mit einer Schrittweite von 60 s
+t_euler, temperatur_euler = euler(erwaermung_euler, 25.0, 60.0, 7200.0)
+
+fehler_euler = np.max(np.abs(temperatur_euler - temperatur_exakt(t_euler)))
+print(f'Größter Fehler: {fehler_euler:.3f} K')
+print(f'Aufrufe der rechten Seite: {len(t_euler) - 1}')
+```
+
+Das Euler-Verfahren braucht 120 Aufrufe und liegt trotzdem bis zu
+$0.56\,\text{K}$ daneben. Für die Genauigkeit von `solve_ivp()` müssten wir die
+Schrittweite auf etwa $1.6\,\text{s}$ verkleinern, das wären 4500 Aufrufe.
+
+*Wie schafft `solve_ivp()` das mit nur 50 Aufrufen?* Das Euler-Verfahren nimmt
+die Steigung am Anfang des Schritts und hält sie für den ganzen Schritt fest,
+wie die Linkssumme in Kapitel 9.1. **Runge-Kutta-Verfahren** werten die rechte
+Seite in jedem Schritt mehrmals aus, zum Beispiel am Anfang, in der Mitte und
+am Ende. Die Temperatur in der Mitte und am Ende schätzen sie dafür,
+vereinfacht gesagt, mit vorläufigen Euler-Schritten. Aus den Steigungen bilden sie einen gewichteten
+Mittelwert. Das ist dieselbe Idee wie bei der Simpson-Regel aus Kapitel 9.3,
+die mehrere Funktionswerte gewichtet. Das Verfahren in `solve_ivp()` heißt
+**RK45**. Es ruft die rechte Seite pro Schritt sechsmal auf und hat dafür eine
+hohe Fehlerordnung: Halbieren wir die Schrittweite, sinkt der Fehler etwa auf
+ein Zweiunddreißigstel.
+
+Außerdem schätzt `solve_ivp()` in jedem Schritt den Fehler dieses Schritts ab.
+Ist er zu groß, wiederholt es den Schritt mit kleinerer Schrittweite. Ist er
+klein, darf der nächste Schritt größer werden. Das nennen wir **adaptive
+Schrittweite**. Die Schrittweiten sind die Abstände zwischen den Zeitpunkten in
+`loesung.t`. `np.diff()` berechnet diese Abstände.
+
+```{code-cell} python
+# Schrittweiten von solve_ivp() in min
+schrittweiten = np.diff(loesung.t) / 60
+print('Schrittweiten in min:', np.round(schrittweiten, 1))
+```
+
+Der erste Schritt dauert nur $0.35\,\text{s}$ und erscheint gerundet als 0.0.
+`solve_ivp()` beginnt vorsichtig und vergrößert die Schrittweite dann von
+Schritt zu Schritt höchstens um den Faktor 10. Sobald sich die Temperatur nur
+noch langsam ändert, werden die Schritte bis zu $33\,\text{min}$ lang. Daher
+kommen die ungleichmäßig verteilten neun Punkte im Diagramm.
+
+```{admonition} Mini-Übung (✩)
 :class: tip
-1. Warum ist die erste Schrittweite von RK45 viel kleiner als die letzte?
-   Begründen Sie in einem Satz, ohne Code auszuführen.
-2. Würden Sie für $k = 1.0\,\text{min}^{-1}$ (zehnfach schnellere Abkühlung)
-   mehr oder weniger interne RK45-Schritte erwarten? Testen Sie Ihre Vermutung.
-3. Euler benötigt $\Delta t = 0.1\,\text{min}$ für einen Fehler von rund
-   $0.1\,°C$ bei $t = 10\,\text{min}$ (vgl. Tabelle oben). Bei dieser
-   Schrittweite braucht Euler für das gesamte Intervall $[0, 50]$
-   500 Schritte. `solve_ivp()` löst dasselbe Intervall mit 8 Schritten
-   (vgl. `len(sol_intern.t)` weiter oben). Um welchen Faktor ist das
-   effizienter?
+1. Beantworten Sie ohne Code: Das Euler-Verfahren hat mit einer Schrittweite
+   von $60\,\text{s}$ einen Fehler von $0.56\,\text{K}$. Welche Schrittweite
+   braucht es für einen Fehler von etwa $0.056\,\text{K}$, und wie viele
+   Aufrufe der rechten Seite sind das in zwei Stunden?
+2. Prüfen Sie Ihre Antwort aus Teilaufgabe 1 mit `euler()`. Geben Sie den
+   größten Fehler und die Anzahl der Aufrufe aus.
+3. Beantworten Sie ohne Code: Wird die Lösung von `solve_ivp()` genauer, wenn
+   wir mit `t_eval` jede Sekunde statt jede Minute ausgeben lassen?
 ```
 
 ```{code-cell} python
@@ -328,120 +314,195 @@ tatsächliche Schrittweite zusätzlich.
 ````{admonition} Lösung
 :class: tip
 :class: dropdown
-Zu Frage 1: Am Anfang ($t = 0$) ist die Abkühlrate $-k(T_0 - T_\infty) =
--6\,°C/\text{min}$ am größten; die Lösung ändert sich schnell. RK45 wählt
-deshalb einen vorsichtigen ersten Schritt. Am Ende nähert sich $T$ der
-Umgebungstemperatur, die Rate geht gegen null, und der Solver kann sichere
-große Schritte machen.
+1. Das Euler-Verfahren hat die Fehlerordnung 1. Für einen zehnmal kleineren
+   Fehler brauchen wir eine zehnmal kleinere Schrittweite, also
+   $6\,\text{s}$. In zwei Stunden sind das $7200 / 6 = 1200$ Schritte und
+   damit 1200 Aufrufe der rechten Seite.
+2. Wir rufen `euler()` mit der Schrittweite $6\,\text{s}$ auf:
 
-```python
-from scipy.integrate import solve_ivp
+   ```python
+   # Teilaufgabe 2: Euler-Verfahren mit einer Schrittweite von 6 s
+   t_euler_6, temperatur_euler_6 = euler(erwaermung_euler, 25.0, 6.0, 7200.0)
 
-T0_wert = 80.0; T_inf = 20.0
-k_schnell = 1.0   # zehnfach schnellere Abkühlung
+   fehler_euler_6 = np.max(np.abs(temperatur_euler_6
+                                  - temperatur_exakt(t_euler_6)))
+   print(f'Größter Fehler: {fehler_euler_6:.3f} K')
+   print(f'Aufrufe der rechten Seite: {len(t_euler_6) - 1}')
+   ```
 
-def f_schnell(t, y):
-    return [-k_schnell * (y[0] - T_inf)]
-
-sol_schnell = solve_ivp(f_schnell, t_span=(0, 50), y0=[T0_wert])
-print(f"k = 0.1: {len(solve_ivp(lambda t,y: [-0.1*(y[0]-20)], (0,50), [80]).t)} Schritte")
-print(f"k = 1.0: {len(sol_schnell.t)} Schritte")
-```
-
-Für $k = 1.0$ sind mehr interne Schritte nötig, weil die Lösung am Anfang
-wesentlich steiler abfällt. Der Solver muss die anfangs hohe Änderungsrate
-mit kleinen Schritten auflösen, bevor er auf größere Schritte umstellen kann.
-
-Zu Frage 3: 500 Euler-Schritte gegenüber 8 RK45-Schritten (für dasselbe
-Intervall $t \in [0, 50]$, vgl. `len(sol_intern.t)` weiter oben) ergibt einen
-Faktor von $500 / 8 = 62{,}5$. Da RK45 pro Schritt etwa sechs
-Funktionsauswertungen benötigt, ist der Faktor bei den tatsächlichen
-Funktionsauswertungen etwa $500 / 48 \approx 10$. Dennoch: für dieselbe
-Genauigkeit braucht RK45 nur einen Bruchteil des Rechenaufwands von Euler.
+   Der Fehler beträgt $0.055\,\text{K}$ bei 1200 Aufrufen. Die Schätzung aus
+   Teilaufgabe 1 stimmt also. `solve_ivp()` ist mit 50 Aufrufen immer noch
+   fast viermal so genau.
+3. Nein. `t_eval` legt nur fest, wo `solve_ivp()` Werte ausgibt. Die
+   Rechenschritte und damit der Fehler bleiben dieselben. Wir erhalten nur
+   mehr Werte zwischen den Schritten.
 ````
 
-+++
+## Darf der Motor kurz überlastet werden?
 
-## Nicht-autonome Differentialgleichungen
+Das Förderband läuft eine Stunde mit Nennlast. Dann kommt eine schwere
+Ladung, und der Motor muss $8\,\text{min}$ lang mit 1.5-fachem Strom
+arbeiten. Danach läuft er wieder mit Nennlast. *Bleibt die Wicklung unter
+$130\,°\text{C}$?*
 
-Bisher hing die rechte Seite $f(T)$ nur vom aktuellen Zustand ab, nicht explizit
-von der Zeit. Solche Differentialgleichungen nennt man **autonom**. Wenn die
-rechte Seite $f(t, T)$ auch die Zeit explizit enthält, spricht man von einer
-**nicht-autonomen** DGL.
+Die Verluste entstehen vor allem im Kupfer der Wicklung und wachsen mit dem
+Quadrat des Stroms. Vereinfacht nehmen wir an, dass das für alle Verluste
+gilt. Bei 1.5-fachem Strom steigt die Verlustleistung dann auf das
+$1.5^2 = 2.25$-fache, also auf $2.25 \cdot 600 = 1350\,\text{W}$. Hielte die
+Überlast an, würde der Motor auf Dauer
+$25 + 1350 \cdot 0.15 = 227.5\,°\text{C}$ erreichen. Wir müssen also wissen,
+wie weit er in den $8\,\text{min}$ kommt.
 
-Ein konkretes Beispiel: Ein Metallstab liegt morgens draußen. Die
-Außentemperatur steigt linear von $T_{\infty,0} = 10\,°C$ auf
-$T_{\infty,0} + r \cdot t_\text{end} = 35\,°C$ innerhalb von 50 Minuten.
-Der Stab hatte anfangs noch $T_0 = 80\,°C$ (vom Aufheizen über Nacht).
-
-$$\dot{T}(t) = -k\bigl(T(t) - \underbrace{(T_{\infty,0} + r\,t)}_{T_\infty(t)}\bigr).$$
-
-Die rechte Seite hängt nun explizit von $t$ ab: dasselbe $T$ führt bei
-verschiedenen Zeiten zu verschiedenen Ableitungen.
+Jetzt hängt die Verlustleistung von der Zeit ab. Wir beschreiben sie mit einer
+eigenen Funktion `verlustleistung()`. Die Überlast gilt, solange `t` zwischen
+dem Beginn und dem Ende der Überlast liegt. Beginn und Dauer legen wir als
+Variablen fest, damit wir sie später leicht ändern können.
 
 ```{code-cell} python
-# --- Parameter ---
-T0_wert  = 80.0   # Anfangstemperatur Metallstab in °C
-T_inf0   = 10.0   # Außentemperatur bei t = 0 in °C
-r_rampe  = 0.5    # Erwärmungsrate der Umgebung in °C/min
-k        = 0.1    # Abkühlkonstante in 1/min
-t_end    = 50.0
+# Verlustleistung bei Überlast in W
+verlust_ueberlast = 1350.0
 
-# --- Rechte Seite: nicht-autonom, da f explizit von t abhängt ---
-# T_aussen(t) = T_inf0 + r_rampe * t  (linearer Anstieg)
-def f_kuehl_rampe(t, y):
-    T_aussen = T_inf0 + r_rampe * t       # Außentemperatur zum Zeitpunkt t
-    dTdt = -k * (y[0] - T_aussen)         # Newtonsche Abkühlungsrate
-    return [dTdt]
+# Beginn und Dauer der Überlast in s
+beginn = 3600.0
+dauer = 480.0
 
-# --- solve_ivp löst nicht-autonome DGL genauso wie autonome ---
-t_eval = np.linspace(0, t_end, 501)
-sol_rampe = solve_ivp(fun=f_kuehl_rampe, t_span=(0, t_end),
-                      y0=[T0_wert], t_eval=t_eval)
+def verlustleistung(t):
+    """Verlustleistung des Motors in W zum Zeitpunkt t in s."""
+    if t >= beginn and t < beginn + dauer:
+        return verlust_ueberlast
+    else:
+        return verlust_nennlast
+```
 
-# --- Analytische Lösung als Probe ---
-# T(t) = T_inf0 + r*t - r/k + (T0 - T_inf0 + r/k) * exp(-k*t)
-# Die Lösung folgt der steigenden Außentemperatur mit konstantem Rückstand r/k.
-T_ana = T_inf0 + r_rampe*t_eval - r_rampe/k + (T0_wert - T_inf0 + r_rampe/k) * np.exp(-k*t_eval)
-T_aussen_verlauf = T_inf0 + r_rampe * t_eval   # zeitlicher Verlauf der Außentemperatur
+Die rechte Seite ruft `verlustleistung()` mit der aktuellen Zeit auf. Hier
+brauchen wir das Argument `t` zum ersten Mal wirklich.
 
-print(f"Außentemperatur: {T_inf0:.1f} °C --> {T_aussen_verlauf[-1]:.1f} °C über {t_end:.0f} min")
-print(f"Stabtemperatur bei t = {t_end:.0f} min: {sol_rampe.y[0, -1]:.2f} °C")
-print(f"Analytisch:                    {T_ana[-1]:.2f} °C")
-print(f"Rückstand (r/k = {r_rampe}/{k}):     "
-      f"{T_aussen_verlauf[-1] - sol_rampe.y[0, -1]:.2f} °C  "
-      f"(theoretisch: {r_rampe/k:.1f} °C)")
+```{code-cell} python
+def erwaermung_spitze(t, temperatur):
+    """Temperaturänderung in K/s mit zeitweiser Überlast, t in s."""
+    abgabe = (temperatur - umgebung) / waermewiderstand
+    return (verlustleistung(t) - abgabe) / waermekapazitaet
+```
 
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(t_eval, T_aussen_verlauf, linestyle='--', label='Außentemperatur')
-ax.plot(t_eval, T_ana,            label='analytisch (Probe)')
-ax.plot(t_eval, sol_rampe.y[0],   linestyle=':', label='solve_ivp (RK45)')
+Bisher hing die rechte Seite nur von der Temperatur ab. Jetzt hängt sie auch
+direkt von der Zeit ab. Eine solche DGL heißt **nichtautonom**. Der Umweg über
+die gesuchte Größe aus Kapitel 10.1 funktioniert dann nicht mehr,
+`solve_ivp()` dagegen schon. Wir lassen die Temperatur jede Sekunde ausgeben,
+damit uns die höchste Temperatur nicht entgeht.
+
+```{code-cell} python
+# Zwei Stunden mit Überlast, Ausgabe in jeder Sekunde
+sekunden = np.linspace(0, 7200, 7201)
+loesung_spitze = solve_ivp(erwaermung_spitze, (0, 7200), [25.0],
+                           t_eval=sekunden)
+
+hoechste = np.max(loesung_spitze.y[0])
+print(f'Höchste Temperatur: {hoechste:.1f} °C')
+print(f'Aufrufe der rechten Seite: {loesung_spitze.nfev}')
+```
+
+$125.7\,°\text{C}$ liegt unter der Grenze. Die Überlast wäre also erlaubt.
+*Stimmt das?* Wir lassen uns die Zeitpunkte ausgeben, an denen `solve_ivp()`
+tatsächlich einen Schritt gemacht hat. Dazu rechnen wir noch einmal ohne
+`t_eval`.
+
+```{code-cell} python
+# Rechenschritte ohne t_eval, Zeitpunkte in min
+loesung_schritte = solve_ivp(erwaermung_spitze, (0, 7200), [25.0])
+for zeitpunkt in loesung_schritte.t:
+    print(f'{zeitpunkt / 60:6.1f} min')
+```
+
+Ein Schritt reicht von $57.6$ bis $71.1\,\text{min}$ und überdeckt damit die
+ganze Überlast von $60$ bis $68\,\text{min}$. `solve_ivp()` kennt die rechte
+Seite nur an den sechs Stellen, an denen es sie in diesem Schritt aufruft.
+Seine Fehlerschätzung beruht auf denselben Aufrufen und bemerkt nicht, dass
+die Überlast nur teilweise erfasst ist. Bei einer autonomen DGL kann das kaum
+passieren: Die rechte Seite ändert sich dort nur, wenn sich die gesuchte Größe
+ändert, und das sieht die Fehlerschätzung. Bei einer nichtautonomen DGL kann
+die rechte Seite dagegen plötzlich springen, während die Temperatur vorher
+ganz ruhig verlief.
+
+Abhilfe schafft das Argument **`max_step`**. Es legt die größte erlaubte
+Schrittweite fest. Mit `max_step=60` macht `solve_ivp()` höchstens
+einminütige Schritte und kann die Überlast nicht mehr übergehen.
+
+```{code-cell} python
+# Schrittweite auf höchstens 60 s begrenzen
+loesung_begrenzt = solve_ivp(erwaermung_spitze, (0, 7200), [25.0],
+                             t_eval=sekunden, max_step=60)
+
+hoechste_begrenzt = np.max(loesung_begrenzt.y[0])
+print(f'Höchste Temperatur: {hoechste_begrenzt:.1f} °C')
+print(f'Aufrufe der rechten Seite: {loesung_begrenzt.nfev}')
+```
+
+Das Diagramm zeigt beide Rechnungen.
+
+```{code-cell} python
+# Diagramm: Temperatur mit Überlast, ohne und mit max_step
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.plot(sekunden / 60, loesung_spitze.y[0], label='ohne max_step')
+ax.plot(sekunden / 60, loesung_begrenzt.y[0], label='max_step = 60 s')
+ax.plot([0, 120], [130, 130], color='red', linestyle='--', label='Grenze')
 ax.set_xlabel('Zeit in min')
 ax.set_ylabel('Temperatur in °C')
-ax.set_title('Nicht-autonome DGL: Stab folgt steigender Außentemperatur')
+ax.set_title('Erwärmung mit 8 min Überlast')
 ax.legend()
 ax.grid(True)
-plt.tight_layout()
 plt.show()
 ```
 
-Im eingeschwungenen Zustand folgt der Stab der Außentemperatur mit einem
-konstanten Rückstand von $r/k = 0.5 / 0.1 = 5\,°C$. Das ist ein allgemeines
-Ergebnis: Bei einer linear ansteigenden Außentemperatur liegt die
-Stabtemperatur immer um $r/k$ dahinter. Mit einem kleinen $k$ (schlechte
-Wärmeleitung) oder einem schnellen Anstieg $r$ vergrößert sich der Rückstand.
+Mit begrenzter Schrittweite steigt die Temperatur während der Überlast steil
+an und erreicht $132.0\,°\text{C}$. Die Überlast ist also zu lang. Ohne
+`max_step` hätten wir das Gegenteil entschieden. Ein Warnsignal ist im
+Diagramm zu sehen: Die Kurve ohne `max_step` steigt schon vor der 60. Minute
+an, obwohl die Überlast erst dann beginnt. Der Preis sind 740 statt 68
+Aufrufe der rechten Seite, für einen Rechner immer noch eine Kleinigkeit. Als
+Faustregel gilt: Springt die rechte Seite zu bestimmten Zeiten, sollte
+`max_step` deutlich kürzer sein als die kürzeste Phase. Eine Garantie für ein
+genaues Ergebnis ist das aber nicht, wie wir gleich sehen.
 
-```{admonition} Mini-Übung
+*Wann genau wird die Wicklung zu heiß?* Wie in Kapitel 9.2 durchlaufen wir die
+Werte mit einer Schleife und brechen mit `break` ab, sobald die Temperatur
+mindestens $130\,°\text{C}$ beträgt. Mit `t_eval` im Sekundentakt suchen wir
+in einem Raster von einer Sekunde. Wie genau der gefundene Zeitpunkt ist,
+hängt aber von der Rechnung selbst ab, nicht vom Raster der Ausgabe.
+
+```{code-cell} python
+# Erster Zeitpunkt mit mindestens 130 °C
+for k in range(len(loesung_begrenzt.t)):
+    if loesung_begrenzt.y[0, k] >= 130:
+        t_grenze = loesung_begrenzt.t[k]
+        break
+
+# Zeit seit Beginn der Überlast in min
+zeit_in_ueberlast = (t_grenze - beginn) / 60
+print(f'Grenze überschritten nach {t_grenze / 60:.1f} min')
+print(f'Das sind {zeit_in_ueberlast:.1f} min nach Beginn der Überlast')
+```
+
+Nach $67.5\,\text{min}$ überschreitet die Wicklung die Grenze, also
+$7.5\,\text{min}$ nach Beginn der Überlast. Sie bleibt danach noch einige
+Minuten darüber, weil der Motor die Wärme erst langsam abgibt.
+
+Auch mit Überlast lässt sich die exakte Lösung abschnittsweise als Formel
+angeben. Danach erreicht die Wicklung die Grenze schon nach
+$7.4\,\text{min}$ Überlast. `solve_ivp()` meldet den Zeitpunkt also etwa
+$10\,\text{s}$ zu spät. Der Schritt über den Lastsprung bei $60\,\text{min}$
+bleibt auch mit `max_step=60` ungenau, und danach liegt die berechnete
+Temperatur um etwa $0.5\,\text{K}$ zu niedrig. Für die Entscheidung, dass
+$8\,\text{min}$ Überlast zu lang sind, reicht diese Genauigkeit.
+
+```{admonition} Mini-Übung (✩)
 :class: tip
-1. Lesen Sie aus dem Plot ab: Wie groß ist der Rückstand des Stabs gegenüber
-   der Außentemperatur am Ende (bei $t = 50$ min)? Stimmt er mit dem
-   theoretischen Wert $r/k$ überein, und warum weicht er leicht ab?
-2. Für eine autonome DGL reichte die Funktion `f_abkuehlung(T)` aus
-   Abschnitt 10.1. Warum lässt sich `f_kuehl_rampe` nicht durch
-   `f_abkuehlung` ersetzen, ohne den Code anzupassen?
-3. Was würde passieren, wenn man die Aufwärmrate auf $r = 2.0\,°C/\text{min}$
-   erhöht? Schätzen Sie den theoretischen Rückstand und überprüfen Sie mit
-   `solve_ivp()`.
+1. Beantworten Sie ohne Code: Wie lange darf die Überlast nach dem Ergebnis
+   der Schleife höchstens dauern? Begründen Sie in einem Satz, warum Sie dafür
+   nicht neu rechnen müssen.
+2. Prüfen Sie Ihre Antwort: Ändern Sie `dauer` auf $7\,\text{min}$ und
+   rechnen Sie mit `max_step=60`. Wie warm wird der Motor höchstens?
+3. Beantworten Sie ohne Code: Warum genügt `max_step=600` nicht, um eine
+   Überlast von $8\,\text{min}$ sicher zu erfassen?
 ```
 
 ```{code-cell} python
@@ -451,59 +512,55 @@ Wärmeleitung) oder einem schnellen Anstieg $r$ vergrößert sich der Rückstand
 ````{admonition} Lösung
 :class: tip
 :class: dropdown
-Zu Frage 1: Der Rückstand beträgt laut Ausgabe etwa 4.49 °C, der theoretische
-Wert $r/k = 5.0\,°C$. Die Abweichung kommt daher, dass bei $t = 50\,\text{min}$
-der anfängliche Einschwingvorgang noch nicht vollständig abgeklungen ist. Der
-Stab startete bei $80\,°C$ (weit oberhalb der Außentemperatur), und die
-Anfangsbedingung beeinflusst die Lösung noch für endliche Zeiten. Der
-stationäre Rückstand $r/k$ gilt exakt erst für $t \to \infty$.
+1. Etwa $7.5\,\text{min}$. Bis die Überlast endet, verläuft die Temperatur
+   genau gleich, egal wie lange die Überlast danach noch gedauert hätte. Endet
+   sie früher, hat die Wicklung die Grenze also noch nicht erreicht, und
+   danach kühlt der Motor wieder ab. Weil auch die Simulation nicht exakt ist,
+   planen wir mit etwas Abstand, zum Beispiel mit $7\,\text{min}$.
+2. Weil `dauer` eine Variable außerhalb der Funktion ist, verwendet
+   `verlustleistung()` beim nächsten Aufruf von `solve_ivp()` den neuen Wert:
 
-Zu Frage 2: `f_abkuehlung(T)` nimmt nur den aktuellen Temperaturwert als
-Argument. Die Außentemperatur $T_\infty(t)$ ist darin fest auf 20 °C
-einprogrammiert. Die nicht-autonome DGL braucht jedoch $t$ als Eingabe,
-um $T_\infty(t) = T_{\infty,0} + r\,t$ berechnen zu können. `solve_ivp()`
-übergibt bei jedem Auswertungsaufruf den aktuellen Zeitpunkt an $f(t, y)$;
-dieses $t$ steht in `f_abkuehlung()` schlicht nicht zur Verfügung.
+   ```python
+   # Teilaufgabe 2: Überlast von 7 min
+   dauer = 420.0
+   loesung_7min = solve_ivp(erwaermung_spitze, (0, 7200), [25.0],
+                            t_eval=sekunden, max_step=60)
+   hoechste_7min = np.max(loesung_7min.y[0])
+   print(f'Höchste Temperatur: {hoechste_7min:.1f} °C')
 
-```python
-import numpy as np
-from scipy.integrate import solve_ivp
+   # Überlast wieder auf 8 min zurücksetzen
+   dauer = 480.0
+   ```
 
-T_inf0 = 10.0; r_neu = 2.0; k = 0.1; T0_wert = 80.0
-
-def f_rampe_neu(t, y):
-    T_aussen = T_inf0 + r_neu * t
-    return [-k * (y[0] - T_aussen)]
-
-sol_neu = solve_ivp(f_rampe_neu, t_span=(0, 50), y0=[T0_wert],
-                    t_eval=np.linspace(0, 50, 501))
-T_aussen_50 = T_inf0 + r_neu * 50
-rueckstand  = T_aussen_50 - sol_neu.y[0, -1]
-
-print(f"Außentemperatur bei t=50: {T_aussen_50:.1f} °C")
-print(f"Stabtemperatur bei t=50:  {sol_neu.y[0,-1]:.2f} °C")
-print(f"Tatsächlicher Rückstand:  {rueckstand:.2f} °C")
-print(f"Theoretisch (r/k):        {r_neu/k:.1f} °C")
-```
-
-Der theoretische Rückstand beträgt $r/k = 2.0 / 0.1 = 20\,°C$. Das ist ein
-deutlicher Rückstand: Die Außentemperatur steigt so schnell, dass der Stab
-weit hinterherhinkt.
+   Bei $7\,\text{min}$ Überlast erreicht der Motor höchstens
+   $128.8\,°\text{C}$ und bleibt unter der Grenze. Am Ende setzen wir `dauer`
+   wieder auf $8\,\text{min}$. Sonst rechnet `verlustleistung()` auch in
+   späteren Rechnungen mit $7\,\text{min}$.
+3. Ein Schritt von $10\,\text{min}$ kann die ganze Überlast von
+   $8\,\text{min}$ enthalten. Dann trifft `solve_ivp()` die Überlast wieder nur
+   mit einem Teil seiner Aufrufe. Tatsächlich liefert `max_step=600` nur
+   $124.9\,°\text{C}$, also wieder die falsche Entscheidung. Erst Schritte, die
+   deutlich kürzer sind als die Überlast, lösen den Anstieg auf. Zur Kontrolle
+   können wir `max_step` halbieren: Mit `max_step=30` ändert sich das Ergebnis
+   nur noch um $0.1\,\text{K}$.
 ````
-
-+++
 
 ## Zusammenfassung und Ausblick
 
-`scipy.integrate.solve_ivp()` löst gewöhnliche Differentialgleichungen numerisch
-mit dem adaptiven RK45-Verfahren. Es braucht nur die Signatur `f(t, y)`, das
-Integrationsintervall `t_span` und die Anfangsbedingung `y0` als Liste. Mit
-wenigen internen Schritten erreicht RK45 für das Kühlproblem eine Genauigkeit,
-die Euler mit 500 Schritten nicht schafft. Nicht-autonome DGLen, bei denen die
-rechte Seite explizit von $t$ abhängt, werden ohne Anpassung des Solvers gelöst,
-weil `f(t, y)` den Zeitpunkt immer als Argument erhält.
+`solve_ivp()` aus SciPy löst eine DGL mit Anfangsbedingung. Die rechte Seite
+schreiben wir als Funktion `f(t, y)`, bei der die Zeit immer an erster Stelle
+steht. Dazu kommen das Zeitintervall und der Anfangswert als Liste. Die
+Lösung steht in `loesung.t` und `loesung.y[0]`, und mit `t_eval` legen wir
+fest, wann Werte ausgegeben werden. Mit `t_eval` im Sekundentakt und einer
+Schleife mit `break` finden wir den Zeitpunkt, an dem eine Grenze
+überschritten wird. `solve_ivp()` arbeitet mit dem
+Runge-Kutta-Verfahren RK45. Es wertet die rechte Seite in jedem Schritt
+mehrmals aus und wählt die Schrittweite adaptiv. Beim Motor erreicht es mit 50
+Aufrufen eine Genauigkeit, für die das Euler-Verfahren mehrere tausend
+Schritte bräuchte. Hängt die rechte Seite direkt von der Zeit ab, ist die DGL
+nichtautonom. Springt sie dabei, begrenzen wir die Schrittweite mit
+`max_step`, sonst kann `solve_ivp()` eine kurze Phase übergehen.
 
-In Kapitel 11 werden wir Differentialgleichungen zweiter Ordnung (zum Beispiel
-Schwingungsgleichungen) auf Systeme erster Ordnung zurückführen und mit
-`solve_ivp()` lösen. Dafür wird der Zustandsvektor `y` dann zwei Einträge haben:
-Position und Geschwindigkeit.
+In Kapitel 10.4 lösen Sie mit `solve_ivp()` eine neue DGL: Eine Drohne wirft
+ein Paket ab, und Sie berechnen, wie schnell es am Boden aufschlägt und ob die
+Verpackung das aushält.

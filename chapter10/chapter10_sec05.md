@@ -6,549 +6,605 @@ kernelspec:
 
 # 10.5 Übungen
 
-```{admonition} Warnung
-:class: warning
-Dieses Kapitel befindet sich derzeit im Umbau und wird rechtzeitig vor der Vorlesung im WiSe 2026/27 zur Verfügung stehen.
+Diese Aufgaben sind für das Selbststudium zuhause gedacht und wiederholen den
+Stoff der Kapitel 10.1 bis 10.4. Rechnen Sie mit rund 90 Minuten
+Bearbeitungszeit. Für die Handrechnungen genügt ein Taschenrechner. Führen Sie
+vor den Aufgaben die folgende Zelle aus. Sie lädt NumPy und `solve_ivp()` aus
+SciPy und enthält die Funktion `euler()` aus Kapitel 10.1 sowie den Motor aus
+Kapitel 10.3. Mehrere Aufgaben verwenden dieselben Namen, zum Beispiel
+`zeitpunkte`. Wenn Sie zu einer früheren Aufgabe zurückkehren, führen Sie
+deren Zellen deshalb noch einmal der Reihe nach aus.
+
+Der Schwierigkeitsgrad steht im Titel jeder Aufgabe:
+
+* ✩ Verständnis: Code und Ausgaben vorhersagen und erklären (ca. 5 min)
+* ✩✩ Anwendung: eigenen Code schreiben und Ergebnisse interpretieren (ca. 10 min)
+* ✩✩✩ Mini-Projekt: mehrere Konzepte des Parts kombinieren (ca. 30 min)
+
+Die Zeiten sind reine Bearbeitungszeiten. Dazu kommt Zeit zum Lesen, zum
+Prüfen der Ergebnisse und für die Fehlersuche.
+
+```{code-cell} python
+import numpy as np
+from scipy.integrate import solve_ivp
+
+# Euler-Verfahren aus Kapitel 10.1
+def euler(rechte_seite, anfangswert, dt, t_ende):
+    """Löst eine autonome DGL 1. Ordnung mit dem expliziten Euler-Verfahren.
+
+    dt muss t_ende ohne Rest teilen. Gibt die Zeitpunkte und die
+    Näherungswerte als Arrays zurück.
+    """
+    anzahl = round(t_ende / dt)
+    t = np.linspace(0, t_ende, anzahl + 1)
+    werte = np.zeros(anzahl + 1)
+    werte[0] = anfangswert
+    for k in range(anzahl):
+        werte[k + 1] = werte[k] + dt * rechte_seite(werte[k])
+    return t, werte
+
+# Daten des Motors aus Kapitel 10.3
+verlust_nennlast = 600.0     # Verlustleistung bei Nennlast in W
+waermewiderstand = 0.15      # thermischer Widerstand in K/W
+waermekapazitaet = 12000.0   # Wärmekapazität in J/K
+umgebung = 25.0              # Umgebungstemperatur in °C
+
+def erwaermung(t, temperatur):
+    """Temperaturänderung des Motors in K/s zum Zeitpunkt t in s."""
+    abgabe = (temperatur - umgebung) / waermewiderstand
+    return (verlust_nennlast - abgabe) / waermekapazitaet
 ```
 
-````{admonition} Übung 10.5 (✩)
+````{admonition} Aufgabe 10.1 (✩)
 :class: tip
-Ein Raum kühlt nachts gegen die kalte Außenluft ab. Um 06:00 Uhr (im
-Modell $t = 10\,\text{min}$) springt der Thermostat an und erhöht die
-Zieltemperatur. Die Raumtemperatur folgt der DGL
-
-$$\dot{T}(t) = -k\bigl(T(t) - T_\infty(t)\bigr), \qquad
-T_\infty(t) = \begin{cases} 16\,°C & t < 10\,\text{min} \\ 22\,°C & t \geq 10\,\text{min} \end{cases}$$
-
-mit $k = 0.15\,\text{min}^{-1}$ und Anfangstemperatur $T_0 = 26\,°C$.
+In Kapitel 10.3 hat `solve_ivp()` berechnet, wie sich der Motor bei Nennlast
+erwärmt. Ein Kommilitone möchte das Ergebnis mit dem Euler-Verfahren
+nachprüfen. Er schreibt die Schleife selbst, statt `euler()` aufzurufen, und
+verwendet die Funktion `erwaermung()` aus der Startzelle:
 
 ```python
-from scipy.integrate import solve_ivp
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.style as style
-style.use('seaborn-v0_8')
+# Schrittweite und Simulationsdauer in s
+dt = 60.0
+t_ende = 7200.0
 
-k     = 0.15    # Abkühlkonstante in 1/min
-T0    = 26.0    # Anfangstemperatur in °C
-t_end = 30.0    # Simulationsende in min
+# Zeitpunkte und Array für die Temperaturen in °C
+anzahl = round(t_ende / dt)
+t = np.linspace(0, t_ende, anzahl + 1)
+temperatur = np.zeros(anzahl + 1)
+temperatur[0] = 25.0
 
-def T_inf_thermostat(t):
-    # Zieltemperatur des Thermostats: nachts kälter, ab t=10 min wärmer
-    if t < 10.0:
-        return 16.0    # Nacht: Heizung aus
+# Euler-Verfahren
+for k in range(anzahl):
+    temperatur[k + 1] = temperatur[k] + erwaermung(t[k], temperatur[k])
+
+print(f'Nach 1 min: {temperatur[1]:.2f} °C')
+print(f'Nach 2 min: {temperatur[2]:.2f} °C')
+print(f'Nach 2 h:   {temperatur[-1]:.2f} °C')
+```
+
+Notieren Sie Ihre Vermutung in einer Markdown-Zelle, bevor Sie den Code
+ausführen.
+
+1. Rechnen Sie die ersten beiden Euler-Schritte mit der Schrittweite
+   $60\,\text{s}$ von Hand. Welche Temperatur hat der Motor nach $1$ und nach
+   $2\,\text{min}$?
+2. Der Code rechnet nicht das, was Sie von Hand gerechnet haben. Welche Zeile
+   ist falsch? Welche Werte gibt der Code nach $1$ und nach $2\,\text{min}$
+   aus?
+3. Schätzen Sie ohne weitere Rechnung, welche Temperatur der Code nach
+   $2\,\text{h}$ ausgibt. Überlegen Sie dazu, welcher Schrittweite die falsche
+   Zeile entspricht und welche Zeitspanne die 120 Schritte dann abdecken.
+4. Führen Sie den Code aus und überprüfen Sie Ihre Vorhersagen.
+````
+
+```{code-cell} python
+# Code-Zelle
+```
+
+````{admonition} Lösung
+:class: tip
+:class: dropdown
+Ausgabe des Codes:
+
+```text
+Nach 1 min: 25.05 °C
+Nach 2 min: 25.10 °C
+Nach 2 h:   30.81 °C
+```
+
+1. Zu Beginn hat der Motor Umgebungstemperatur. Es fließt noch keine Wärme ab,
+   und die Temperatur steigt um $600 / 12000 = 0.05\,\text{K/s}$. In
+   $60\,\text{s}$ sind das $3\,\text{K}$, also $28.0\,°\text{C}$. Bei
+   $28\,°\text{C}$ fließen $3 / 0.15 = 20\,\text{W}$ ab. Die Temperatur steigt
+   dann um $580 / 12000 = 0.0483\,\text{K/s}$, in $60\,\text{s}$ also um
+   $2.9\,\text{K}$ auf $30.9\,°\text{C}$.
+2. In der Zeile in der Schleife fehlt die Schrittweite `dt *`. Der Code addiert
+   nur die Steigung, also $0.05\,\text{K}$ im ersten Schritt. Er gibt nach
+   $1\,\text{min}$ den Wert $25.05\,°\text{C}$ und nach $2\,\text{min}$ den Wert
+   $25.10\,°\text{C}$ aus. Richtig lautet die Zeile:
+
+   ```python
+   # Teilaufgabe 2: Euler-Verfahren, Steigung mal Schrittweite
+   for k in range(anzahl):
+       temperatur[k + 1] = temperatur[k] + dt * erwaermung(t[k], temperatur[k])
+   print(f'Nach 2 h: {temperatur[-1]:.2f} °C')
+   ```
+
+   Ausgabe:
+
+   ```text
+   Nach 2 h: 113.46 °C
+   ```
+
+   Das liegt nur etwa $0.1\,\text{K}$ über den $113.3\,°\text{C}$ von
+   `solve_ivp()` aus Kapitel 10.3.
+3. Ohne `dt *` rechnet jeder Schritt so, als wäre die Schrittweite
+   $1\,\text{s}$. Die 120 Schritte decken dann nur $120\,\text{s}$ ab, also
+   $2\,\text{min}$ statt $2\,\text{h}$. Der Code gibt deshalb ungefähr die
+   Temperatur nach $2\,\text{min}$ aus, knapp $31\,°\text{C}$. Genau sind es
+   $30.81\,°\text{C}$. Das ist etwas weniger als die $30.9\,°\text{C}$ aus
+   Teilaufgabe 1. Die Steigung sinkt, während sich der Motor erwärmt, und das
+   Euler-Verfahren liefert deshalb zu hohe Temperaturen, bei kleiner
+   Schrittweite aber weniger zu hohe.
+````
+
+````{admonition} Aufgabe 10.2 (✩)
+:class: tip
+Eine Kommilitonin probiert aus, wie `solve_ivp()` auf ungewöhnliche Argumente
+reagiert. Sie verwendet die Funktion `erwaermung()` aus der Startzelle und
+macht zwei Versuche:
+
+```python
+# Versuch A: Ausgabe nur zu drei Zeitpunkten in s
+loesung_a = solve_ivp(erwaermung, (0, 7200), [25.0], t_eval=[0, 1800, 3600])
+print('Form von loesung_a.y:', loesung_a.y.shape)
+print('Temperaturen in °C:', np.round(loesung_a.y[0], 1))
+```
+
+```python
+# Versuch B: rechte Seite mit vertauschten Argumenten
+def erwaermung_vertauscht(temperatur, t):
+    """Wie erwaermung(), aber mit vertauschter Reihenfolge der Argumente."""
+    abgabe = (temperatur - umgebung) / waermewiderstand
+    return (verlust_nennlast - abgabe) / waermekapazitaet
+
+loesung_b = solve_ivp(erwaermung_vertauscht, (0, 7200), [25.0])
+print('Rechnung erfolgreich:', loesung_b.success)
+print(f'Temperatur nach 2 h: {loesung_b.y[0, -1]:.0f} °C')
+```
+
+Notieren Sie Ihre Vermutung in einer Markdown-Zelle, bevor Sie den Code
+ausführen.
+
+1. Versuch A: Welche Form hat `loesung_a.y`? Welche drei Temperaturen erwarten
+   Sie ungefähr? Nutzen Sie die Ergebnisse aus Kapitel 10.3.
+2. Versuch B: `solve_ivp()` ruft die rechte Seite immer mit der Zeit an erster
+   Stelle auf. Welcher Wert landet deshalb im Argument `temperatur`? Erwarten
+   Sie eine Fehlermeldung, eine plausible Temperatur oder eine unsinnige?
+   Was gibt `loesung_b.success` aus?
+3. Führen Sie die beiden Versuche in getrennten Zellen aus und überprüfen Sie
+   Ihre Vorhersagen.
+````
+
+```{code-cell} python
+# Code-Zelle
+```
+
+````{admonition} Lösung
+:class: tip
+:class: dropdown
+Ausgabe von Versuch A:
+
+```text
+Form von loesung_a.y: (1, 3)
+Temperaturen in °C: [ 25.   81.9 102.8]
+```
+
+Ausgabe von Versuch B:
+
+```text
+Rechnung erfolgreich: True
+Temperatur nach 2 h: -13915 °C
+```
+
+1. `loesung_a.y` hat eine Zeile für die Temperatur und eine Spalte für jeden
+   der drei Zeitpunkte, also die Form `(1, 3)`. Zu Beginn hat der Motor
+   $25\,°\text{C}$, nach einer halben Stunde knapp $82\,°\text{C}$ und nach
+   einer Stunde $102.8\,°\text{C}$ wie in Kapitel 10.3. `solve_ivp()` rechnet
+   trotzdem bis $7200\,\text{s}$, gibt aber nur die drei gewünschten Werte aus.
+2. `solve_ivp()` übergibt zuerst die Zeit. Sie landet im Argument
+   `temperatur`, die Temperatur dagegen im Argument `t`, das die Funktion gar
+   nicht verwendet. Die Funktion rechnet also mit der Zeit in Sekunden, als
+   wäre sie die Temperatur. Nach $2\,\text{h}$ glaubt sie, der Motor hätte
+   $7200\,°\text{C}$, und lässt rund $48\,000\,\text{W}$ abfließen. Die
+   Temperatur fällt deshalb immer schneller und endet bei
+   $-13\,915\,°\text{C}$, weit unter dem absoluten Nullpunkt. Eine
+   Fehlermeldung gibt es nicht, denn Python sieht nur zwei Zahlen. Auch
+   `loesung_b.success` ist `True`. Es sagt nur, dass die Numerik geklappt hat,
+   nicht, dass das Modell stimmt. Ob ein Ergebnis plausibel ist, müssen wir
+   selbst prüfen.
+````
+
+````{admonition} Aufgabe 10.3 (✩)
+:class: tip
+Hier stehen drei rechte Seiten. Die ersten beiden kennen Sie aus den Kapiteln
+10.1 und 10.3. Die dritte beschreibt den Motor aus Kapitel 10.3 in einer
+Halle, deren Temperatur sich im Lauf eines Tages langsam ändert. Ein Tag hat
+$86\,400\,\text{s}$.
+
+```python
+# Laden des E-Autos aus Kapitel 10.1, Ladezustand in Prozent
+# (braucht ladeleistung() und kapazitaet aus Kapitel 10.1)
+def laderate(ladezustand):
+    return ladeleistung(ladezustand) / kapazitaet * 100 / 60
+
+# Motor mit Überlast aus Kapitel 10.3, Zeit in s
+def erwaermung_spitze(t, temperatur):
+    abgabe = (temperatur - umgebung) / waermewiderstand
+    return (verlustleistung(t) - abgabe) / waermekapazitaet
+
+# Motor in einer Halle, Zeit in s
+def erwaermung_halle(t, temperatur):
+    hallentemperatur = 22.0 + 6.0 * np.sin(2 * np.pi * t / 86400)
+    abgabe = (temperatur - hallentemperatur) / waermewiderstand
+    return (verlust_nennlast - abgabe) / waermekapazitaet
+```
+
+Ein Kommilitone möchte den Motor aus der Startzelle mit dem Euler-Verfahren
+berechnen und schreibt:
+
+```python
+# Euler-Verfahren für den Motor, Schrittweite 60 s
+t_euler, temperatur_euler = euler(erwaermung, 25.0, 60.0, 7200.0)
+```
+
+Notieren Sie Ihre Vermutung in einer Markdown-Zelle, bevor Sie den Code
+ausführen.
+
+1. Welche der drei DGL sind autonom, welche nichtautonom? Begründen Sie
+   jeweils in einem Satz. Ist die DGL zu `erwaermung()` aus der Startzelle
+   autonom, obwohl die Funktion ein Argument `t` hat?
+2. Welche der drei Funktionen können Sie direkt an `euler()` übergeben? Was
+   passiert deshalb beim Aufruf des Kommilitonen?
+3. Bei welcher der drei DGL müssen Sie in `solve_ivp()` die Schrittweite mit
+   `max_step` begrenzen? Begründen Sie, warum das bei den anderen nicht nötig
+   ist.
+4. Führen Sie den Aufruf des Kommilitonen aus und überprüfen Sie Ihre
+   Vorhersage zu Teilaufgabe 2.
+````
+
+```{code-cell} python
+# Code-Zelle
+```
+
+````{admonition} Lösung
+:class: tip
+:class: dropdown
+```python
+# Euler-Verfahren für den Motor, Schrittweite 60 s
+t_euler, temperatur_euler = euler(erwaermung, 25.0, 60.0, 7200.0)
+```
+
+Ausgabe:
+
+```text
+TypeError: erwaermung() missing 1 required positional argument: 'temperatur'
+```
+
+1. Die DGL zu `laderate()` ist autonom, die rechte Seite hängt nur vom
+   Ladezustand ab. Die DGL zu `erwaermung_spitze()` und `erwaermung_halle()`
+   sind nichtautonom. Die Zeit `t` steckt in der Verlustleistung oder in der
+   Hallentemperatur und verändert die rechte Seite auch dann, wenn die
+   Temperatur gleich bleibt. Die DGL zu `erwaermung()` ist autonom. Die
+   Funktion nimmt `t` nur an, weil `solve_ivp()` das verlangt, verwendet es
+   aber nicht. Entscheidend ist, ob die Zeit in der Formel vorkommt, nicht, ob
+   sie in der Liste der Argumente steht.
+2. Nur `laderate()`. `euler()` ruft die rechte Seite mit genau einem Argument
+   auf, dem aktuellen Wert. Die beiden anderen Funktionen erwarten zwei
+   Argumente, ebenso `erwaermung()`. Beim Aufruf des Kommilitonen landet die
+   Temperatur im Argument `t`, und für `temperatur` fehlt ein Wert. Python
+   bricht mit einem `TypeError` ab. Weil die DGL zu `erwaermung()` autonom ist,
+   hilft die Funktion `erwaermung_euler()` aus Kapitel 10.3, die für die Zeit
+   einfach 0 einsetzt.
+3. Nur bei `erwaermung_spitze()`. Dort springt die Verlustleistung zu Beginn
+   und am Ende der Überlast. Fällt ein Sprung mitten in einen großen Schritt,
+   bemerkt die Fehlerschätzung ihn nicht. Bei einer autonomen DGL ändert sich
+   die rechte Seite nur, wenn sich die gesuchte Größe ändert, und das sieht die
+   Fehlerschätzung. Die Hallentemperatur hängt zwar von der Zeit ab, ändert
+   sich aber sanft und ohne Sprung über einen ganzen Tag. Auch diese Änderung
+   erfasst die Fehlerschätzung. Über einen Tag gerechnet unterscheiden sich
+   die Ergebnisse ohne und mit `max_step=60` nur um rund $0.1\,\text{K}$.
+````
+
+````{admonition} Aufgabe 10.4 (✩✩)
+:class: tip
+Ein Hersteller wirbt damit, dass sein Smartphone in 30 Minuten von 0 auf 50
+Prozent lädt. Bis 80 Prozent lädt das Ladegerät mit konstantem Strom, der
+Ladezustand steigt also gleichmäßig. Ab 80 Prozent hält das Ladegerät die
+Spannung konstant, und der Strom sinkt. Dann ist die Laderate proportional zum
+fehlenden Ladezustand. Mit dem Ladezustand $L$ in Prozent und der Zeit $t$ in
+Minuten gilt in dieser Phase
+
+$$\dot{L}(t) = \frac{100 - L(t)}{\tau}, \qquad \tau = 12\,\text{min}.$$
+
+1. Schreiben Sie die rechte Seite als Funktion `laderate(t, ladezustand)` für
+   `solve_ivp()`. Sie gibt die Laderate in Prozentpunkten pro Minute zurück.
+   Die Laderate bis 80 Prozent folgt aus der Werbung. Prüfen Sie Ihre Funktion
+   bei 50 und bei 90 Prozent.
+2. Lösen Sie die DGL für $90\,\text{min}$ ab 0 Prozent mit `solve_ivp()`.
+   Lassen Sie den Ladezustand mit `t_eval` alle $0.1\,\text{min}$ ausgeben.
+   Bestimmen Sie wie in Kapitel 10.3 mit einer Schleife und `break`, wann das
+   Smartphone 80 und wann es 95 Prozent erreicht.
+3. Beantworten Sie ohne Code: Vergleichen Sie die Dauer der 15 Prozentpunkte
+   von 80 auf 95 Prozent mit der Dauer der ersten 50 Prozentpunkte. Warum wirbt
+   der Hersteller wohl mit 50 Prozent in 30 Minuten?
+````
+
+```{code-cell} python
+# Code-Zelle
+```
+
+````{admonition} Lösung
+:class: tip
+:class: dropdown
+1. Bis 80 Prozent steigt der Ladezustand gleichmäßig um 50 Prozentpunkte in
+   $30\,\text{min}$, also um $50/30 = 1.67$ Prozentpunkte pro Minute. Das
+   Argument `t` braucht die Funktion nicht, `solve_ivp()` verlangt es aber:
+
+   ```python
+   # Teilaufgabe 1: Laderate in Prozentpunkten pro Minute, Zeit t in min
+   def laderate(t, ladezustand):
+       """Laderate des Smartphones in Prozentpunkten pro Minute."""
+       if ladezustand < 80:
+           return 50 / 30
+       else:
+           return (100 - ladezustand) / 12
+
+   # Teilaufgabe 1: Laderate bei 50 und bei 90 Prozent
+   rate_50 = laderate(0, 50.0)
+   rate_90 = laderate(0, 90.0)
+   print(f'50 Prozent: {rate_50:.2f} Prozentpunkte pro Minute')
+   print(f'90 Prozent: {rate_90:.2f} Prozentpunkte pro Minute')
+   ```
+
+   Ausgabe:
+
+   ```text
+   50 Prozent: 1.67 Prozentpunkte pro Minute
+   90 Prozent: 0.83 Prozentpunkte pro Minute
+   ```
+
+   Bei 90 Prozent fehlen noch 10 Prozent, und $10 / 12 = 0.83$. Das Smartphone
+   lädt dort nur noch halb so schnell wie zu Beginn.
+2. Für $90\,\text{min}$ im Takt von $0.1\,\text{min}$ brauchen wir 901
+   Zeitpunkte. Für jede Grenze durchlaufen wir die Werte mit einer eigenen
+   Schleife:
+
+   ```python
+   # Teilaufgabe 2: 90 min laden, Ausgabe alle 0.1 min
+   zeitpunkte = np.linspace(0, 90, 901)
+   loesung = solve_ivp(laderate, (0, 90), [0.0], t_eval=zeitpunkte)
+
+   # Teilaufgabe 2: erster Zeitpunkt mit mindestens 80 Prozent
+   for k in range(len(loesung.t)):
+       if loesung.y[0, k] >= 80:
+           t_80 = loesung.t[k]
+           break
+
+   # Teilaufgabe 2: erster Zeitpunkt mit mindestens 95 Prozent
+   for k in range(len(loesung.t)):
+       if loesung.y[0, k] >= 95:
+           t_95 = loesung.t[k]
+           break
+
+   print(f'80 Prozent nach {t_80:.1f} min')
+   print(f'95 Prozent nach {t_95:.1f} min')
+   ```
+
+   Ausgabe:
+
+   ```text
+   80 Prozent nach 48.1 min
+   95 Prozent nach 64.7 min
+   ```
+
+   Genau sind es $80 / (50/30) = 48\,\text{min}$. Bei $48.0\,\text{min}$ liefert
+   `solve_ivp()` aber 79.999 Prozent, ein winziges Stück zu wenig. Deshalb
+   meldet die Schleife den nächsten Zeitpunkt. Die 95 Prozent erreicht das
+   Smartphone nach knapp $65\,\text{min}$.
+3. Die 15 Prozentpunkte von 80 auf 95 Prozent dauern
+   $64.7 - 48.1 = 16.6\,\text{min}$. Das ist mehr als halb so lang wie die
+   ersten 50 Prozentpunkte, obwohl es nicht einmal ein Drittel davon sind.
+   Je voller der Akku, desto langsamer lädt er. Die Zeit bis 50 Prozent liegt
+   ganz in der schnellen Phase und klingt deshalb in der Werbung am besten.
+   Bis 100 Prozent kommt der Akku nach diesem Modell nie ganz, er nähert sich
+   nur immer langsamer.
+````
+
+````{admonition} Aufgabe 10.5 (✩✩✩) Mini-Projekt: Wann darf das Gehäuse auf die Messmaschine?
+:class: tip
+Ein Getriebegehäuse aus Aluminium kommt mit $45\,°\text{C}$ aus der
+Waschanlage. Danach prüft eine Koordinatenmessmaschine die Abstände der
+Bohrungen. Sie steht in einem klimatisierten Messraum mit $20\,°\text{C}$.
+Aluminium dehnt sich pro Kelvin um $23\,\mu\text{m}$ je Meter aus. Das
+$200\,\text{mm}$ lange Gehäuse ist also pro Kelvin um $4.6\,\mu\text{m}$
+länger. Damit die Messung genau genug ist, darf das Gehäuse höchstens
+$20.5\,°\text{C}$ warm sein.
+
+Wie der Motor in Kapitel 10.3 gibt das Gehäuse Wärme an die Luft ab, und zwar
+umso mehr, je wärmer es ist. Mit der Temperatur $T$ in $°\text{C}$, der
+Raumtemperatur $T_R$ und der Zeit $t$ in Minuten gilt
+
+$$\dot{T}(t) = -\frac{T(t) - T_R}{\tau}, \qquad T(0) = 45\,°\text{C}.$$
+
+Die Zeitkonstante $\tau$ hängt davon ab, wie stark die Luft um das Gehäuse
+strömt:
+
+| Größe | Wert |
+| --- | --- |
+| Raumtemperatur | $20\,°\text{C}$ |
+| Zeitkonstante in ruhender Luft | $20\,\text{min}$ |
+| Zeitkonstante mit Druckluftdüse | $5\,\text{min}$ |
+| höchste Temperatur für die Messung | $20.5\,°\text{C}$ |
+
+**Teil 1:** Das Gehäuse kühlt in ruhender Luft ab. Schreiben Sie die rechte
+Seite als Funktion `abkuehlung_luft(t, temperatur)` und lösen Sie die DGL für
+$120\,\text{min}$ mit `solve_ivp()`. Lassen Sie die Temperatur mit `t_eval`
+alle $0.1\,\text{min}$ ausgeben. Schreiben Sie außerdem eine Funktion
+`wartezeit(loesung)`, die den ersten Zeitpunkt zurückgibt, an dem die
+Temperatur höchstens $20.5\,°\text{C}$ beträgt. Sie brauchen sie in Teil 2
+und 3 wieder. Wann darf das Gehäuse auf die Messmaschine?
+
+**Teil 2:** Um Zeit zu sparen, bläst eine Druckluftdüse das Gehäuse die ersten
+$10\,\text{min}$ lang an. Danach kühlt es in ruhender Luft weiter. Legen Sie
+die Dauer als Variable `dauer` fest und schreiben Sie die rechte Seite
+`abkuehlung(t, temperatur)`, die mit `if` die passende Zeitkonstante wählt.
+Lösen Sie die DGL einmal ohne `max_step` und einmal mit `max_step=0.1`. Wie
+lange müssen Sie jeweils warten? Warum unterscheiden sich die Ergebnisse?
+
+**Teil 3:** Wie viele Minuten Wartezeit spart nach Teil 1 und 2 jede Minute
+Druckluft? Sagen Sie damit vorher, wie lange Sie bei $20\,\text{min}$
+Druckluft warten müssten. Setzen Sie dann `dauer = 20.0` und rechnen Sie mit
+`max_step=0.1` nach. Weil `abkuehlung()` die Variable `dauer` von außerhalb
+der Funktion liest, müssen Sie die Funktion dafür nicht neu schreiben.
+
+**Abschlussfrage:** Warum stimmt Ihre Vorhersage aus Teil 3 nicht? Druckluft
+muss ein Kompressor wie in Kapitel 9.4 erzeugen, und das kostet viel
+elektrische Energie. Was empfehlen Sie der Fertigung?
+````
+
+```{code-cell} python
+# Code-Zelle
+```
+
+````{admonition} Lösung
+:class: tip
+:class: dropdown
+**Teil 1:** Wir legen die Daten fest und schreiben die rechte Seite. Die
+Funktion `wartezeit()` beendet die Schleife mit `return`, sobald sie den
+ersten passenden Zeitpunkt gefunden hat:
+
+```python
+# Raumtemperatur in °C und Zeitkonstanten in min
+raum = 20.0
+tau_luft = 20.0
+tau_druckluft = 5.0
+
+# Teil 1: Abkühlung in ruhender Luft, Zeit t in min
+def abkuehlung_luft(t, temperatur):
+    """Temperaturänderung des Gehäuses in K/min in ruhender Luft."""
+    return -(temperatur - raum) / tau_luft
+
+def wartezeit(loesung):
+    """Erster Zeitpunkt in min mit höchstens 20.5 °C."""
+    for k in range(len(loesung.t)):
+        if loesung.y[0, k] <= 20.5:
+            return loesung.t[k]
+
+# Teil 1: zwei Stunden simulieren, Ausgabe alle 0.1 min
+zeitpunkte = np.linspace(0, 120, 1201)
+loesung_luft = solve_ivp(abkuehlung_luft, (0, 120), [45.0],
+                         t_eval=zeitpunkte)
+
+wartezeit_luft = wartezeit(loesung_luft)
+print(f'Ruhende Luft: Messung nach {wartezeit_luft:.1f} min')
+```
+
+Ausgabe:
+
+```text
+Ruhende Luft: Messung nach 78.3 min
+```
+
+In ruhender Luft muss das Gehäuse fast $80\,\text{min}$ warten. Die exakte
+Lösung lautet $T(t) = 20 + 25\,e^{-t/20}$ wie beim Motor in Kapitel 10.3, nur
+abfallend. Der Abstand zur Raumtemperatur muss von $25$ auf $0.5\,\text{K}$
+sinken. Das dauert exakt $20 \cdot \ln(25 / 0.5) = 78.24\,\text{min}$.
+
+**Teil 2:** Die rechte Seite wählt die Zeitkonstante nach der Zeit:
+
+```python
+# Teil 2: Druckluft in den ersten 10 min
+dauer = 10.0
+
+def abkuehlung(t, temperatur):
+    """Temperaturänderung in K/min, erst mit Druckluft, dann in ruhender Luft."""
+    if t < dauer:
+        zeitkonstante = tau_druckluft
     else:
-        return 22.0    # Tag: Heizung ein
+        zeitkonstante = tau_luft
+    return -(temperatur - raum) / zeitkonstante
 
-def f_thermostat(t, y):
-    return [-k * (y[0] - T_inf_thermostat(t))]
+# Teil 2: ohne und mit begrenzter Schrittweite
+loesung_ohne = solve_ivp(abkuehlung, (0, 120), [45.0], t_eval=zeitpunkte)
+loesung_mit = solve_ivp(abkuehlung, (0, 120), [45.0], t_eval=zeitpunkte,
+                        max_step=0.1)
 
-t_eval = np.linspace(0, t_end, 601)
-sol    = solve_ivp(f_thermostat, (0, t_end), [T0],
-                   t_eval=t_eval, max_step=0.1)
-
-print(f"sol.success:  {sol.success}")
-print(f"T(0 min)  = {sol.y[0,   0]:.4f} °C")
-print(f"T(10 min) = {sol.y[0, 200]:.4f} °C")
-print(f"T(15 min) = {sol.y[0, 300]:.4f} °C")
-print(f"T(30 min) = {sol.y[0,  -1]:.4f} °C")
-
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(sol.t, sol.y[0], color='#005A94', linewidth=2, label='$T(t)$')
-ax.axhline(16.0, color='#CCDEE9', linewidth=1.2, linestyle=':',
-           label='$T_\\infty = 16\\,°C$ (Nacht)')
-ax.axhline(22.0, color='#E87846', linewidth=1.2, linestyle=':',
-           label='$T_\\infty = 22\\,°C$ (Tag)')
-ax.axvline(10.0, color='#484949', linewidth=1.0, linestyle='--',
-           label='Thermostat-Schaltpunkt')
-ax.set_xlabel('Zeit in min')
-ax.set_ylabel('Temperatur in °C')
-ax.set_title('Raumtemperatur mit Thermostat-Schaltung')
-ax.legend(fontsize=9)
-ax.grid(True)
-plt.tight_layout()
-plt.show()
+wartezeit_ohne = wartezeit(loesung_ohne)
+wartezeit_mit = wartezeit(loesung_mit)
+print(f'Ohne max_step: Messung nach {wartezeit_ohne:.1f} min')
+print(f'Mit max_step:  Messung nach {wartezeit_mit:.1f} min')
 ```
 
-1. Zeichnen Sie $T_\infty(t)$ für $t \in [0, 30]$ min von Hand als Skizze.
-   Um was für eine Funktion handelt es sich?
-2. Ist $T(t)$ bei $t = 10\,\text{min}$ stetig? Ist $\dot{T}(t)$ stetig?
-   Begründen Sie ohne Code.
-3. Berechnen Sie $\dot{T}(0)$ von Hand. Berechnen Sie anschließend das
-   Vorzeichen von $\dot{T}(15\,\text{min})$, indem Sie $T(15) \approx 20\,°C$
-   als Näherung verwenden. Was bedeuten die Vorzeichen physikalisch?
-4. Wo hat $T(t)$ ein Minimum, und warum tritt es genau dort auf?
-   Erklären Sie in einem Satz ohne Code.
-5. Führen Sie den Code aus und überprüfen Sie Ihre Vorhersagen.
-````
+Ausgabe:
 
-```{code-cell} python
-# Code-Zelle
+```text
+Ohne max_step: Messung nach 49.5 min
+Mit max_step:  Messung nach 48.3 min
 ```
 
-````{admonition} Lösung
-:class: tip
-:class: dropdown
-```python
-from scipy.integrate import solve_ivp
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.style as style
-style.use('seaborn-v0_8')
+Mit Druckluft darf das Gehäuse nach gut $48\,\text{min}$ auf die
+Messmaschine, eine halbe Stunde früher als in ruhender Luft. Exakt sind es
+$48.24\,\text{min}$. Die DGL ist nichtautonom: Nach $10\,\text{min}$ springt
+die rechte Seite auf ein Viertel, obwohl sich die Temperatur gar nicht
+sprunghaft ändert. Ohne `max_step` liegt dieser Sprung mitten in einem großen
+Schritt, und `solve_ivp()` übersieht ihn wie die Überlast in Kapitel 10.3. Das
+Ergebnis ist mehr als eine Minute falsch.
 
-k = 0.15; T0 = 26.0; t_end = 30.0
+Warum so ein kleines `max_step`? Bei $20.5\,°\text{C}$ sinkt die Temperatur
+nur noch um $0.5 / 20 = 0.025\,\text{K}$ pro Minute. Ein Fehler von
+$0.01\,\text{K}$ verschiebt die Wartezeit also schon um fast eine halbe
+Minute. Mit `max_step=1` liefert `solve_ivp()` hier zum Beispiel
+$47.2\,\text{min}$, also sogar einen zu frühen Zeitpunkt.
 
-def T_inf_thermostat(t):
-    return 16.0 if t < 10.0 else 22.0
-
-def f_thermostat(t, y):
-    return [-k * (y[0] - T_inf_thermostat(t))]
-
-t_eval = np.linspace(0, t_end, 601)
-sol    = solve_ivp(f_thermostat, (0, t_end), [T0], t_eval=t_eval, max_step=0.1)
-
-print(f"sol.success:  {sol.success}")
-print(f"T(0 min)  = {sol.y[0,   0]:.4f} °C")
-print(f"T(10 min) = {sol.y[0, 200]:.4f} °C")
-print(f"T(15 min) = {sol.y[0, 300]:.4f} °C")
-print(f"T(30 min) = {sol.y[0,  -1]:.4f} °C")
-```
-
-Erwartete Ausgabe:
-```
-sol.success:  True
-T(0 min)  = 26.0000 °C
-T(10 min) = 18.2313 °C
-T(15 min) = 20.2159 °C
-T(30 min) = 21.8120 °C
-```
-
-Zu Frage 1: $T_\infty(t)$ ist eine **Sprungfunktion** (Heaviside-artig):
-konstant bei 16 °C für $t < 10$, dann ein sofortiger Sprung auf 22 °C.
-
-Zu Frage 2: $T(t)$ ist stetig, weil die Integration keine Sprünge einführt
-(der Solver integriert eine beschränkte rechte Seite über ein kompaktes
-Intervall). $\dot{T}(t)$ hat bei $t = 10\,\text{min}$ eine
-**Unstetigkeitsstelle**: Die Ableitung springt, weil $T_\infty$ springt,
-$T$ selbst aber nicht.
-
-Zu Frage 3:
-$$\dot{T}(0) = -0.15 \cdot (26 - 16) = -1.5\,°C/\text{min} \quad (\text{negativ: Abkühlung}).$$
-Mit der Näherung $T(15) \approx 20\,°C$:
-$$\dot{T}(15) \approx -0.15 \cdot (20 - 22) = +0.3\,°C/\text{min} \quad (\text{positiv: Heizung}).$$
-Vor $t = 10\,\text{min}$ kühlt der Raum ab (Ziel 16 °C liegt unter der
-Anfangstemperatur); nach dem Schaltpunkt heizt der Raum auf (Ziel 22 °C
-liegt über der aktuellen Temperatur).
-
-Zu Frage 4: Das Minimum liegt bei $t = 10\,\text{min}$ genau am
-Thermostat-Schaltpunkt: Für $t < 10$ zieht $T_\infty = 16\,°C$ die
-Temperatur nach unten, für $t \geq 10$ zieht $T_\infty = 22\,°C > T(10)$
-sie wieder nach oben. Das lokale Minimum entsteht genau dort, wo die
-Richtung der Triebkraft umkehrt.
-````
-
-````{admonition} Übung 10.6 (✩✩)
-:class: tip
-Ein Kondensator $C = 100\,\mu F$ wird über einen Widerstand $R = 1000\,\Omega$
-an eine Spannungsquelle $U_0 = 12\,V$ angeschlossen. Die Spannung am
-Kondensator $U_C$ genügt der DGL
-
-$$\dot{U}_C = \frac{U_0(t) - U_C}{\tau}, \qquad \tau = RC.$$
-
-Bei $t = 0$ ist der Kondensator ungeladen ($U_C(0) = 0$). Nach einer
-Zeitkonstante ($t = \tau$) wird die Spannungsquelle abgeschaltet
-($U_0 \to 0$), sodass der Kondensator über denselben Widerstand entlädt.
+**Teil 3:** $10\,\text{min}$ Druckluft verkürzen die Wartezeit von $78.3$ auf
+$48.3\,\text{min}$, also um $30\,\text{min}$. Jede Minute Druckluft spart
+demnach $3\,\text{min}$. Das folgt aus den Zeitkonstanten: Mit Druckluft kühlt
+das Gehäuse viermal so schnell ab. Eine Minute Druckluft ersetzt deshalb vier
+Minuten in ruhender Luft, und die eine Minute, die sie selbst dauert, geht
+davon ab. Bei $20\,\text{min}$ Druckluft sagen wir deshalb
+$78.3 - 20 \cdot 3 = 18.3\,\text{min}$ vorher.
 
 ```python
-import numpy as np
+# Teil 3: Druckluft in den ersten 20 min
+dauer = 20.0
+loesung_20 = solve_ivp(abkuehlung, (0, 120), [45.0], t_eval=zeitpunkte,
+                       max_step=0.1)
 
-U0  = 12.0         # Quellspannung in V
-R   = 1000.0       # Widerstand in Ohm
-C   = 100e-6       # Kapazität in F
-tau = R * C        # Zeitkonstante in s
+wartezeit_20 = wartezeit(loesung_20)
+print(f'Druckluft 20 min: Messung nach {wartezeit_20:.1f} min')
 ```
 
-1. Implementieren Sie `f_rc_laden(t, y)` für den reinen Ladevorgang
-   ($U_0 = 12\,V$, autonom) und lösen Sie die DGL für $5\tau$ Sekunden.
-   Stellen Sie $U_C(t)$ dar. Zeichnen Sie $\tau$ auf der $t$-Achse und
-   $U_0(1 - 1/e) \approx 7.58\,V$ auf der $y$-Achse als Hilfslinie ein.
-2. Bestimmen Sie numerisch mit `np.searchsorted()`, wann $U_C$ erstmals
-   99 % von $U_0$ erreicht. Vergleichen Sie mit der analytischen Formel
-   $t_{99} = -\tau\,\ln(0.01)$.
-3. Implementieren Sie `f_rc_nichtautonom(t, y)` als nichtautonome DGL:
-   $U_0(t) = 12\,V$ für $t < \tau$, sonst $U_0(t) = 0$. Simulieren Sie
-   für $4\tau$ Sekunden und stellen Sie Lade- und Entladevorgang in
-   einem gemeinsamen Plot dar.
-4. Lesen Sie die Zeitkonstante aus dem Entladeverlauf ab: Bei $t = \tau$
-   nach dem Abschalten (also bei $t = 2\tau$ insgesamt) sollte
-   $U_C(2\tau) = U_C(\tau)/e$ gelten. Prüfen Sie numerisch.
-````
+Ausgabe:
 
-```{code-cell} python
-# Code-Zelle
+```text
+Druckluft 20 min: Messung nach 19.6 min
 ```
 
-````{admonition} Lösung
-:class: tip
-:class: dropdown
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.style as style
-from scipy.integrate import solve_ivp
-style.use('seaborn-v0_8')
+**Abschlussfrage:** Die Vorhersage von $18.3\,\text{min}$ setzt voraus, dass
+das Gehäuse die ganzen $20\,\text{min}$ Druckluft braucht. Schon nach
+$19.6\,\text{min}$ ist es aber allein durch die Druckluft auf
+$20.5\,°\text{C}$ abgekühlt. Es ist messbereit, bevor die Düse abschaltet.
+Kürzer als $19.6\,\text{min}$ kann die Wartezeit nicht werden, so lange
+dauert das Abkühlen, wenn die Düse die ganze Zeit bläst. Jede Minute Druckluft
+darüber hinaus ist verschwendet.
 
-U0 = 12.0; R = 1000.0; C = 100e-6; tau = R * C
-print(f"Zeitkonstante tau = RC = {tau:.4f} s")
-
-# --- Teilaufgabe 1: Ladevorgang (autonom) ---
-def f_rc_laden(t, y):
-    # Ladegleichung: dUC/dt = (U0 - UC) / tau
-    return [(U0 - y[0]) / tau]
-
-t_eval_l = np.linspace(0, 5 * tau, 1001)
-sol_laden = solve_ivp(f_rc_laden, (0, 5 * tau), [0.0], t_eval=t_eval_l)
-
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(sol_laden.t, sol_laden.y[0], color='#005A94', linewidth=2,
-        label='$U_C(t)$ Ladevorgang')
-ax.axvline(tau, color='#484949', linewidth=1.0, linestyle='--',
-           label=f'$\\tau = {tau:.3f}$ s')
-ax.axhline(U0 * (1 - 1/np.e), color='#E87846', linewidth=1.2, linestyle=':',
-           label=f'$U_0(1-1/e) = {U0*(1-1/np.e):.2f}$ V')
-ax.axhline(U0, color='#CCDEE9', linewidth=1.0, linestyle=':',
-           label=f'$U_0 = {U0:.0f}$ V')
-ax.set_xlabel('Zeit in s')
-ax.set_ylabel('Spannung $U_C$ in V')
-ax.set_title('RC-Schaltung: Ladevorgang')
-ax.legend(fontsize=9)
-ax.grid(True)
-plt.tight_layout()
-plt.show()
-```
-
-```python
-# --- Teilaufgabe 2: Ladezeit bis 99 % ---
-t_99_ana = -tau * np.log(0.01)
-print(f"Analytisch t_99 = -tau*ln(0.01) = {t_99_ana:.4f} s = {t_99_ana/tau:.3f} tau")
-
-idx_99   = np.searchsorted(sol_laden.y[0], 0.99 * U0)
-t_99_num = sol_laden.t[idx_99]
-print(f"Numerisch  t_99 = {t_99_num:.4f} s = {t_99_num/tau:.3f} tau")
-print(f"UC an diesem Punkt: {sol_laden.y[0, idx_99]:.4f} V")
-```
-
-Erwartete Ausgabe:
-```
-Analytisch t_99 = -tau*ln(0.01) = 0.4605 s = 4.605 tau
-Numerisch  t_99 = 0.4610 s = 4.610 tau
-UC an diesem Punkt: 11.8918 V
-```
-
-```python
-# --- Teilaufgabe 3: Nichtautonome Simulation (Laden + Entladen) ---
-def f_rc_nichtautonom(t, y):
-    # Quellspannung schaltet bei t = tau ab
-    U_quelle = U0 if t < tau else 0.0
-    return [(U_quelle - y[0]) / tau]
-
-t_eval_f = np.linspace(0, 4 * tau, 2001)
-sol_full  = solve_ivp(f_rc_nichtautonom, (0, 4 * tau), [0.0],
-                      t_eval=t_eval_f, max_step=tau / 100)
-
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(sol_full.t, sol_full.y[0], color='#005A94', linewidth=2,
-        label='$U_C(t)$')
-ax.axvline(tau, color='#484949', linewidth=1.0, linestyle='--',
-           label=f'Abschalten bei $t = \\tau = {tau:.3f}$ s')
-ax.axhline(0, color='#CCDEE9', linewidth=0.8, linestyle=':')
-ax.set_xlabel('Zeit in s')
-ax.set_ylabel('Spannung $U_C$ in V')
-ax.set_title('RC-Schaltung: Laden und Entladen')
-ax.legend(fontsize=9)
-ax.grid(True)
-plt.tight_layout()
-plt.show()
-```
-
-```python
-# --- Teilaufgabe 4: Zeitkonstante aus der Entladekurve ablesen ---
-# Index für t = tau (Schaltzeitpunkt)
-idx_tau  = np.searchsorted(sol_full.t, tau)
-UC_tau   = sol_full.y[0, idx_tau]      # UC direkt nach dem Abschalten
-
-# Index für t = 2*tau (eine Zeitkonstante nach dem Abschalten)
-idx_2tau = np.searchsorted(sol_full.t, 2 * tau)
-UC_2tau  = sol_full.y[0, idx_2tau]
-
-print(f"UC(tau)       = {UC_tau:.4f} V  (= U0*(1-1/e) = {U0*(1-1/np.e):.4f} V)")
-print(f"UC(2*tau)     = {UC_2tau:.4f} V")
-print(f"UC(tau)/e     = {UC_tau / np.e:.4f} V")
-print(f"Verhältnis UC(2tau)/UC(tau) = {UC_2tau/UC_tau:.4f}  (1/e = {1/np.e:.4f})")
-```
-
-Erwartete Ausgabe:
-```
-UC(tau)       = 7.5793 V  (= U0*(1-1/e) = 7.5854 V)
-UC(2*tau)     = 2.7892 V
-UC(tau)/e     = 2.7883 V
-Verhältnis UC(2tau)/UC(tau) = 0.3680  (1/e = 0.3679)
-```
-
-Das Verhältnis $U_C(2\tau)/U_C(\tau) \approx 1/e$ bestätigt, dass die
-Zeitkonstante der Entladung ebenfalls $\tau = RC$ beträgt. Das ist
-physikalisch konsistent: Laden und Entladen laufen beide über denselben
-Widerstand $R$ und Kondensator $C$, also mit derselben Zeitkonstante.
-````
-
-````{admonition} Übung 10.7 (✩✩✩)
-:class: tip
-Ein Fallschirmspringer springt aus dem Flugzeug und öffnet den Schirm
-noch nicht. Neben der Schwerkraft wirkt eine quadratische Luftreibung:
-
-$$\dot{v}(t) = g - k_q\,v(t)^2, \qquad v(0) = 0.$$
-
-Die Endgeschwindigkeit (Gleichgewicht $\dot{v} = 0$) ist
-$v_\infty = \sqrt{g/k_q}$. Die analytische Lösung lautet
-$v(t) = v_\infty \tanh\!\bigl(g\,t/v_\infty\bigr)$.
-
-```python
-import numpy as np
-
-g    = 9.81    # Schwerebeschleunigung in m/s^2
-k_q  = 0.006   # spezifischer Luftwiderstandsbeiwert in 1/m
-```
-
-**Teil 1 – Geschwindigkeitsverlauf**
-
-1. Implementieren Sie `f_fall_quad(t, y)` und lösen Sie die DGL für 60 s.
-   Stellen Sie $v(t)$ dar und markieren Sie $v_\infty$ als waagerechte
-   Linie. Berechnen Sie $v_\infty = \sqrt{g/k_q}$ und vergleichen Sie den
-   numerischen Endwert $v(60\,\text{s})$ damit.
-2. Überlagern Sie die analytische Lösung
-   $v_\text{ana}(t) = v_\infty\,\tanh(g\,t/v_\infty)$ im selben Plot.
-   Berechnen Sie den maximalen absoluten Fehler zwischen `solve_ivp()` und
-   der analytischen Lösung.
-
-**Teil 2 – Parameterstudie**
-
-3. Erstellen Sie eine Kurvenschar: Lösen Sie die DGL für vier Werte
-   $k_q \in \{0.003,\, 0.006,\, 0.012,\, 0.024\}\,\text{m}^{-1}$ und
-   stellen Sie alle vier Kurven in einem Plot dar. Geben Sie die
-   zugehörigen Endgeschwindigkeiten als Tabelle aus.
-
-**Teil 3 – Zurückgelegte Strecke**
-
-4. Berechnen Sie die zurückgelegte Strecke $h(t) = \int_0^t v(\xi)\,\mathrm{d}\xi$
-   mit `scipy.integrate.cumulative_trapezoid()` auf der `solve_ivp()`-Ausgabe
-   (kein neues Gleichungssystem nötig). Stellen Sie $h(t)$ in einem zweiten
-   Plot dar. Lesen Sie ab: Nach wie vielen Sekunden hat der Springer
-   1000 m zurückgelegt?
-
-**Teil 4 – Vergleich mit linearem Luftwiderstand**
-
-5. Der lineare Luftwiderstand führt auf $\dot{v} = g - k_l\,v$ mit
-   $v_\infty = g/k_l$. Wählen Sie $k_l = g/v_\infty$ so, dass beide
-   Modelle dieselbe Endgeschwindigkeit haben, und lösen Sie beide DGLen.
-   Plotten Sie $v_\text{lin}(t)$ und $v_\text{quad}(t)$ gemeinsam.
-   Welches Modell erreicht $v_\infty$ schneller? Berechnen Sie
-   $v(\tau)/v_\infty$ für beide Modelle bei $\tau = v_\infty/g$ und
-   erklären Sie den Unterschied in zwei Sätzen.
-````
-
-```{code-cell} python
-# Code-Zelle
-```
-
-````{admonition} Lösung
-:class: tip
-:class: dropdown
-```python
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.style as style
-from scipy.integrate import solve_ivp, cumulative_trapezoid
-style.use('seaborn-v0_8')
-
-g   = 9.81; k_q = 0.006
-v_end = np.sqrt(g / k_q)
-print(f"v_end = sqrt({g}/{k_q}) = {v_end:.4f} m/s = {v_end*3.6:.1f} km/h")
-
-def f_fall_quad(t, y):
-    # Freier Fall mit quadratischem Luftwiderstand
-    # dv/dt = g - k_q * v^2
-    return [g - k_q * y[0]**2]
-
-t_eval = np.linspace(0, 60, 601)
-sol    = solve_ivp(f_fall_quad, (0, 60), [0.0], t_eval=t_eval)
-
-print(f"v(60 s)        = {sol.y[0, -1]:.4f} m/s")
-print(f"v(60 s)/v_end  = {sol.y[0, -1]/v_end:.6f}")
-
-# --- Teilaufgaben 1 und 2 ---
-v_ana = v_end * np.tanh(g * t_eval / v_end)
-max_err = np.max(np.abs(sol.y[0] - v_ana))
-print(f"Max. Fehler solve_ivp vs. analytisch: {max_err:.2e} m/s")
-
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(t_eval, v_ana,     color='#005A94', linewidth=2.5,
-        label='Analytisch $v_\\infty \\tanh(gt/v_\\infty)$')
-ax.plot(t_eval, sol.y[0],  color='#E60000', linewidth=1.5, linestyle=':',
-        label='solve\\_ivp (RK45)')
-ax.axhline(v_end, color='#E87846', linewidth=1.2, linestyle='--',
-           label=f'$v_\\infty = {v_end:.1f}$ m/s')
-ax.set_xlabel('Zeit in s')
-ax.set_ylabel('Geschwindigkeit in m/s')
-ax.set_title('Freier Fall mit quadratischem Luftwiderstand')
-ax.legend(fontsize=9)
-ax.grid(True)
-plt.tight_layout()
-plt.show()
-```
-
-Erwartete Ausgabe:
-```
-v_end = sqrt(9.81/0.006) = 40.4351 m/s = 145.6 km/h
-v(60 s)        = 40.4318 m/s
-v(60 s)/v_end  = 0.999917
-Max. Fehler solve_ivp vs. analytisch: 3.22e-02 m/s
-```
-
-```python
-# --- Teilaufgabe 3: Parameterstudie ---
-k_q_werte = [0.003, 0.006, 0.012, 0.024]
-farben     = ['#005A94', '#E87846', '#E60000', '#484949']
-
-fig, ax = plt.subplots(figsize=(8, 4))
-print(f"{'k_q [1/m]':>12}  {'v_end [m/s]':>12}  {'v_end [km/h]':>14}")
-print("-" * 44)
-
-for k_qi, farbe in zip(k_q_werte, farben):
-    v_endi = np.sqrt(g / k_qi)
-    print(f"{k_qi:>12.3f}  {v_endi:>12.2f}  {v_endi*3.6:>14.1f}")
-    def f_i(t, y, k=k_qi):
-        return [g - k * y[0]**2]
-    sol_i = solve_ivp(f_i, (0, 60), [0.0], t_eval=t_eval)
-    ax.plot(t_eval, sol_i.y[0], color=farbe, linewidth=2,
-            label=f'$k_q = {k_qi}$ → $v_\\infty = {v_endi:.1f}$ m/s')
-
-ax.set_xlabel('Zeit in s')
-ax.set_ylabel('Geschwindigkeit in m/s')
-ax.set_title('Parameterstudie: Einfluss des Luftwiderstandsbeiwertes')
-ax.legend(fontsize=9)
-ax.grid(True)
-plt.tight_layout()
-plt.show()
-```
-
-Erwartete Tabelle:
-```
-   k_q [1/m]   v_end [m/s]   v_end [km/h]
---------------------------------------------
-       0.003         57.18          205.9
-       0.006         40.44          145.6
-       0.012         28.59          102.9
-       0.024         20.22           72.8
-```
-
-```python
-# --- Teilaufgabe 4: Zurückgelegte Strecke ---
-# v(t) aus solve_ivp mit k_q = 0.006 (bereits berechnet)
-h = cumulative_trapezoid(sol.y[0], sol.t, initial=0)
-
-print(f"h(10 s) = {h[100]:.1f} m")
-print(f"h(30 s) = {h[300]:.1f} m")
-print(f"h(60 s) = {h[600]:.1f} m")
-
-# Wann wird h = 1000 m erstmals überschritten?
-idx_1km = np.searchsorted(h, 1000.0)
-print(f"h = 1000 m bei t = {sol.t[idx_1km]:.1f} s")
-
-# Analytisch: h(t) = v_end^2/g * ln(cosh(g*t/v_end))
-h_ana = v_end**2 / g * np.log(np.cosh(g * t_eval / v_end))
-print(f"h(60 s) analytisch = {h_ana[-1]:.1f} m  (numerisch: {h[-1]:.1f} m)")
-
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(sol.t, h, color='#005A94', linewidth=2,
-        label='zurückgelegte Strecke $h(t)$')
-ax.axhline(1000, color='#E87846', linewidth=1.2, linestyle='--',
-           label='1000 m')
-ax.scatter([sol.t[idx_1km]], [h[idx_1km]], color='#E60000', s=60, zorder=5)
-ax.set_xlabel('Zeit in s')
-ax.set_ylabel('Strecke in m')
-ax.set_title('Zurückgelegte Strecke (Integration der Geschwindigkeit)')
-ax.legend()
-ax.grid(True)
-plt.tight_layout()
-plt.show()
-```
-
-Erwartete Ausgabe:
-```
-h(10 s) =  290.1 m
-h(30 s) = 1097.6 m
-h(60 s) = 2310.5 m
-h = 1000 m bei t = 27.3 s
-h(60 s) analytisch = 2310.6 m  (numerisch: 2310.5 m)
-```
-
-```python
-# --- Teilaufgabe 5: Vergleich linear vs. quadratisch ---
-# k_l so gewählt, dass beide Modelle dieselbe Endgeschwindigkeit haben
-k_l = g / v_end
-tau = v_end / g   # = 1/k_l
-print(f"tau = v_end/g = {tau:.4f} s")
-
-def f_fall_linear(t, y):
-    # Freier Fall mit linearem Luftwiderstand: dv/dt = g - k_l*v
-    return [g - k_l * y[0]]
-
-sol_lin = solve_ivp(f_fall_linear, (0, 60), [0.0], t_eval=t_eval)
-
-idx_tau = np.searchsorted(t_eval, tau)
-v_quad_tau = sol.y[0, idx_tau]
-v_lin_tau  = sol_lin.y[0, idx_tau]
-
-print(f"Bei t = tau = {tau:.2f} s:")
-print(f"  linear:    v(tau)/v_end = {v_lin_tau/v_end:.4f}  "
-      f"(Theorie: 1-1/e = {1-1/np.e:.4f})")
-print(f"  quadratic: v(tau)/v_end = {v_quad_tau/v_end:.4f}  "
-      f"(Theorie: tanh(1) = {np.tanh(1):.4f})")
-
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(t_eval, sol_lin.y[0], color='#E87846', linewidth=2, linestyle='--',
-        label=f'Linear: $\\dot{{v}} = g - k_l v$')
-ax.plot(t_eval, sol.y[0],     color='#005A94', linewidth=2,
-        label=f'Quadratisch: $\\dot{{v}} = g - k_q v^2$')
-ax.axhline(v_end, color='#484949', linewidth=1.0, linestyle=':',
-           label=f'$v_\\infty = {v_end:.1f}$ m/s (gleich für beide)')
-ax.axvline(tau,   color='#E60000', linewidth=1.0, linestyle=':',
-           label=f'$\\tau = {tau:.2f}$ s')
-ax.set_xlabel('Zeit in s')
-ax.set_ylabel('Geschwindigkeit in m/s')
-ax.set_title('Vergleich: linearer vs. quadratischer Luftwiderstand')
-ax.legend(fontsize=9)
-ax.grid(True)
-plt.tight_layout()
-plt.show()
-```
-
-Erwartete Ausgabe:
-```
-tau = v_end/g = 4.1218 s
-Bei t = tau = 4.12 s:
-  linear:    v(tau)/v_end = 0.6390  (Theorie: 1-1/e = 0.6321)
-  quadratic: v(tau)/v_end = 0.7696  (Theorie: tanh(1) = 0.7616)
-```
-
-Das quadratische Modell erreicht $v_\infty$ schneller, weil die
-Bremskraft $F = k_q v^2$ nahe der Endgeschwindigkeit proportional zu
-$v_\infty + v \approx 2v_\infty$ mal $(v_\infty - v)$ ist — also
-doppelt so stark rückstellend wie beim linearen Modell
-($F = k_l v \propto 1 \cdot (v_\infty - v)$). Bei $t = \tau$ hat das
-quadratische Modell bereits 76.9 % statt 63.2 % von $v_\infty$ erreicht;
-bei $t = 2\tau$ sind es 96.5 % statt 86.5 %. In der Praxis ist das
-quadratische Modell für schnelle Körper in turbulenter Umströmung
-(Flugzeuge, Fallschirmspringer) zutreffender, das lineare für langsame
-Körper in viskosen Medien (Mikropartikel, Sedimentkörper).
+Die Empfehlung hängt davon ab, was knapp ist. Wartet die Messmaschine auf das
+nächste Gehäuse, lohnt sich die Druckluft: Etwa $20\,\text{min}$ Blasen
+verkürzt die Wartezeit von fast $80$ auf $20\,\text{min}$. Läuft die
+Messmaschine dagegen ohnehin ausgelastet, ist es billiger, die Gehäuse in
+ruhender Luft auf einem Regal im Messraum abkühlen zu lassen. Liegen dort
+immer mehrere Gehäuse, steht trotzdem stets eins bereit, das kalt genug ist,
+und der Kompressor bleibt aus. Eine kurze Druckluftphase ist ein Kompromiss:
+Schon $10\,\text{min}$ Druckluft verkürzen die Wartezeit um eine halbe Stunde.
 ````

@@ -4,281 +4,498 @@ kernelspec:
   display_name: 'Python 3'
 ---
 
-# 10.2 Übungen zum Euler-Verfahren
+# 10.2 Wie schnell läuft ein Tank leer?
 
-```{admonition} Warnung
-:class: warning
-Dieses Kapitel befindet sich derzeit im Umbau und wird rechtzeitig vor der Vorlesung im WiSe 2026/27 zur Verfügung stehen.
-```
+In Kapitel 10.1 haben wir den Ladezustand eines Akkus mit dem Euler-Verfahren
+vorausberechnet. Die Funktion `euler()` ist aber nicht auf das Laden
+beschränkt: Alles, was zum Laden gehört, steckt in der rechten Seite, die wir
+ihr übergeben. Jetzt setzen Sie sie für einen Tank ein, der über ein Ventil am
+Boden leerläuft.
+Bearbeiten Sie die Teile möglichst zu zweit und der Reihe nach.
 
-````{admonition} Übung 10.1 (✩)
+````{admonition} Projekt: Reicht die Wartungspause zum Ablassen? (✩✩)
 :class: tip
-Gegeben ist der folgende Code, der das Newtonsche Abkühlungsgesetz mit dem
-Euler-Verfahren löst.
+Eine CNC-Fräsmaschine kühlt und schmiert das Werkzeug mit
+**Kühlschmierstoff**, einer Emulsion aus Wasser und Öl. Der Kühlschmierstoff
+lagert in einem stehenden, zylindrischen Tank neben der Maschine. Bei der
+Wartung wird der Tank geleert und gereinigt. Dazu öffnet ein Mitarbeiter das
+Ablassventil am Boden, und der Kühlschmierstoff fließt in einen tiefer
+stehenden Auffangbehälter.
 
-```python
-import numpy as np
+| Größe | Wert |
+| --- | --- |
+| Durchmesser des Tanks | $0.8\,\text{m}$ |
+| Füllhöhe zu Beginn | $1.0\,\text{m}$, das sind etwa $500\,\text{L}$ |
+| Durchmesser des Ablassventils | $25\,\text{mm}$ |
+| Ausflusszahl des Ventils | $0.6$ |
+| Zeit für das Ablassen laut Wartungsplan | $10\,\text{min}$ |
 
-def euler_buggy(T0, T_inf, k, t_end, dt):
-    n = int(t_end / dt)
-    t = np.zeros(n + 1)
-    T = np.zeros(n + 1)
-    t[0] = 0.0
-    T[0] = T0
-    for i in range(n - 1):          # Zeile A
-        t[i + 1] = t[i] + dt
-        T[i + 1] = T[i] + dt * (-k * (T[i] - T_inf))
-    return t, T
-
-T0    = 80.0
-T_inf = 20.0
-k     = 0.1
-t_end = 15.0
-dt    = 5.0
-
-t_out, T_out = euler_buggy(T0, T_inf, k, t_end, dt)
-
-print("Ausgabe euler_buggy:")
-for ti, Ti in zip(t_out, T_out):
-    print(f"  t = {ti:.1f} min,  T = {Ti:.4f} °C")
-```
-
-1. Welchen Wert hat `n` für die gegebenen Parameter? Über welche Indizes
-   läuft `range(n - 1)`? Welcher Zeitschritt fehlt dadurch?
-   Beantworten Sie die Fragen ohne Code.
-2. Was gibt die letzte Zeile der Ausgabe aus? Erklären Sie den Wert von
-   `T_out[-1]` ohne den Code auszuführen.
-3. Berechnen Sie den korrekten Euler-Wert von $T$ nach 15 min von Hand.
-   Ausgangspunkt: $T(10\,\text{min}) = 35.0\,°C$ (aus den vorherigen
-   Schritten). Zeigen Sie den Rechenweg.
-4. Nennen Sie den Fehlertyp in Zeile A in einem Satz und geben Sie die
-   Korrektur an.
-5. Führen Sie den Code aus, korrigieren Sie Zeile A und überprüfen Sie,
-   dass `T_out[-1]` nach der Korrektur den in Frage 3 berechneten Wert
-   ergibt.
+Gesucht ist, wann der Tank leer ist und ob die $10\,\text{min}$ im
+Wartungsplan reichen. Falls nicht, ließe sich ein Ventil mit $32\,\text{mm}$
+Durchmesser einbauen.
 ````
+
+Wie schnell der Kühlschmierstoff ausfließt, hängt von der Füllhöhe $h$ ab. Je
+höher der Tank gefüllt ist, desto stärker drückt die Flüssigkeit auf das
+Ventil. Nach dem **Ausflussgesetz von Torricelli** strömt sie mit der
+Geschwindigkeit $\sqrt{2 g h}$ aus. Durch das Ventil mit der Querschnittsfläche
+$a$ fließt deshalb der Volumenstrom
+
+$$Q = \mu \, a \sqrt{2 g h}.$$
+
+Die **Ausflusszahl** $\mu$ berücksichtigt, dass weniger ausfließt als ohne
+Verluste, etwa weil sich der Strahl einschnürt und Reibung bremst. Der
+Volumenstrom fehlt dem Tank. Mit der Querschnittsfläche $A$ des Tanks sinkt
+die Füllhöhe deshalb mit der Rate
+
+$$\dot{h}(t) = -\frac{\mu \, a}{A}\sqrt{2 g\,h(t)}, \qquad h(0) = 1\,\text{m}.$$
+
+Das Minuszeichen zeigt, dass die Füllhöhe abnimmt. Wie beim Laden hängt die
+rechte Seite der DGL nur von der gesuchten Größe selbst ab.
+
+Führen Sie zuerst die folgende Zelle aus. Sie enthält die Daten des Tanks und
+die Funktion `euler()` aus Kapitel 10.1.
 
 ```{code-cell} python
-# Code-Zelle
-```
-
-````{admonition} Lösung
-:class: tip
-:class: dropdown
-```python
-import numpy as np
-
-def euler_buggy(T0, T_inf, k, t_end, dt):
-    n = int(t_end / dt)
-    t = np.zeros(n + 1)
-    T = np.zeros(n + 1)
-    t[0] = 0.0
-    T[0] = T0
-    for i in range(n - 1):          # Fehler: n-1 statt n
-        t[i + 1] = t[i] + dt
-        T[i + 1] = T[i] + dt * (-k * (T[i] - T_inf))
-    return t, T
-
-def euler_korrekt(T0, T_inf, k, t_end, dt):
-    n = int(t_end / dt)
-    t = np.zeros(n + 1)
-    T = np.zeros(n + 1)
-    t[0] = 0.0
-    T[0] = T0
-    for i in range(n):               # Korrektur: range(n) für n Schritte
-        t[i + 1] = t[i] + dt
-        T[i + 1] = T[i] + dt * (-k * (T[i] - T_inf))
-    return t, T
-
-T0, T_inf, k, t_end, dt = 80.0, 20.0, 0.1, 15.0, 5.0
-
-print("Ausgabe euler_buggy:")
-t_b, T_b = euler_buggy(T0, T_inf, k, t_end, dt)
-for ti, Ti in zip(t_b, T_b):
-    print(f"  t = {ti:.1f} min,  T = {Ti:.4f} °C")
-
-print()
-print("Ausgabe euler_korrekt:")
-t_k, T_k = euler_korrekt(T0, T_inf, k, t_end, dt)
-for ti, Ti in zip(t_k, T_k):
-    print(f"  t = {ti:.1f} min,  T = {Ti:.4f} °C")
-```
-
-Erwartete Ausgabe:
-```
-Ausgabe euler_buggy:
-  t = 0.0 min,  T = 80.0000 °C
-  t = 5.0 min,  T = 50.0000 °C
-  t = 10.0 min,  T = 35.0000 °C
-  t = 0.0 min,  T = 0.0000 °C
-
-Ausgabe euler_korrekt:
-  t = 0.0 min,  T = 80.0000 °C
-  t = 5.0 min,  T = 50.0000 °C
-  t = 10.0 min,  T = 35.0000 °C
-  t = 15.0 min,  T = 27.5000 °C
-```
-
-Zu Frage 1: Für `t_end = 15.0` und `dt = 5.0` gilt `n = 3`. Damit läuft
-`range(n - 1) = range(2)` über die Indizes `[0, 1]`. Es werden also nur
-zwei Schritte berechnet (Intervalle $[0, 5]$ und $[5, 10]$); der dritte
-Schritt von $t = 10$ auf $t = 15$ min fehlt.
-
-Zu Frage 2: Die letzte Zeile gibt `t = 0.0 min, T = 0.0000 °C` aus.
-Beide Einträge `t[3]` und `T[3]` wurden nie beschrieben. NumPy-Arrays
-werden bei der Erzeugung mit `np.zeros()` auf null initialisiert. Da der
-dritte Schritt in der Schleife nicht ausgeführt wird, stehen in diesen
-Feldern weiterhin die Initialwerte 0.0.
-
-Zu Frage 3: Ausgehend von $T(10\,\text{min}) = 35.0\,°C$:
-$$T(15) = 35.0 + 5 \cdot (-0.1) \cdot (35.0 - 20.0) = 35.0 - 7.5 = 27.5\,°C.$$
-
-Zu Frage 4: Es handelt sich um einen **Off-by-One-Fehler** (Zaunpfahlfehler).
-Das Intervall $[0, t_{end}]$ wird in $n=t_{end}/\Delta t$ Schritte zerlegt. Wir
-benötigen daher genau $n$ Euler-Updates, also `range(n)` in Zeile A.
-````
-
-````{admonition} Übung 10.2 (✩✩)
-:class: tip
-Der **radioaktive Zerfall** eines instabilen Isotops folgt demselben
-mathematischen Grundprinzip wie das Abkühlungsgesetz: Die Zerfallsrate ist
-proportional zur aktuellen Atomzahl $N$:
-
-$$\dot{N}(t) = -\lambda \cdot N(t).$$
-
-Gegeben: Zerfallskonstante $\lambda = 0.2\,\text{min}^{-1}$,
-Anfangszahl $N_0 = 1000$ Atome. Die analytische Lösung lautet
-$N(t) = N_0\,e^{-\lambda t}$.
-
-Der folgende Code erzeugt die Ausgangsdaten:
-
-```python
-import numpy as np
-
-lambda_zerfall = 0.2    # Zerfallskonstante in 1/min
-N0             = 1000   # Anfangszahl der Atome
-t_end          = 20.0   # Simulationsende in min
-```
-
-1. Implementieren Sie das Euler-Verfahren für diese DGL mit Schrittweite
-   $\Delta t = 0.5\,\text{min}$. Geben Sie $N(10\,\text{min})$ numerisch
-   und analytisch aus. Berechnen Sie den relativen Fehler in Prozent.
-2. Stellen Sie den Euler-Verlauf und die analytische Lösung in einem
-   gemeinsamen Plot dar. Beschriften Sie die Achsen mit Einheiten und
-   fügen Sie eine Legende ein.
-3. Setzen Sie $\Delta t = 6.0\,\text{min}$ und führen Sie die Simulation
-   erneut durch. Was stellen Sie an den Ausgabewerten fest? Ist das
-   Ergebnis physikalisch sinnvoll? Begründen Sie in einem Satz.
-4. Berechnen Sie $N_1 = N_0 + \Delta t \cdot (-\lambda N_0)$ von Hand für
-   $\Delta t = 6.0\,\text{min}$. Für welche Schrittweite $\Delta t$ gilt
-   genau $N_1 = 0$? Was passiert beim nächsten Schritt, wenn $N_i = 0$?
-````
-
-```{code-cell} python
-# Code-Zelle
-```
-
-````{admonition} Lösung
-:class: tip
-:class: dropdown
-```python
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.style as style
-style.use('seaborn-v0_8')
 
-# --- Gegebene Größen ---
-lambda_zerfall = 0.2    # Zerfallskonstante in 1/min
-N0             = 1000   # Anfangszahl der Atome
-t_end          = 20.0   # Simulationsende in min
+# Erdbeschleunigung in m/s^2
+g = 9.81
+# Ausflusszahl des Ventils
+ausflusszahl = 0.6
+# Querschnittsflächen von Tank und Ventil in m^2
+flaeche_tank = np.pi * 0.8**2 / 4
+flaeche_ventil = np.pi * 0.025**2 / 4
+# Füllhöhe zu Beginn in m
+hoehe_start = 1.0
 
-# --- Teilaufgabe 1: Euler-Verfahren mit dt = 0.5 min ---
-dt         = 0.5
-n_schritte = int(t_end / dt)
-t_euler    = np.zeros(n_schritte + 1)
-N_euler    = np.zeros(n_schritte + 1)
-t_euler[0] = 0.0
-N_euler[0] = N0
+def euler(rechte_seite, anfangswert, dt, t_ende):
+    """Löst eine autonome DGL 1. Ordnung mit dem expliziten Euler-Verfahren.
 
-for i in range(n_schritte):
-    # Euler-Update: N[i+1] = N[i] + dt * (-lambda * N[i])
-    t_euler[i + 1] = t_euler[i] + dt
-    N_euler[i + 1] = N_euler[i] + dt * (-lambda_zerfall * N_euler[i])
+    dt muss t_ende ohne Rest teilen. Gibt die Zeitpunkte und die
+    Näherungswerte als Arrays zurück.
+    """
+    anzahl = round(t_ende / dt)
+    t = np.linspace(0, t_ende, anzahl + 1)
+    werte = np.zeros(anzahl + 1)
+    werte[0] = anfangswert
+    for k in range(anzahl):
+        werte[k + 1] = werte[k] + dt * rechte_seite(werte[k])
+    return t, werte
+```
 
-# Analytische Referenz
-idx_10    = int(10.0 / dt)
-N_exakt_10 = N0 * np.exp(-lambda_zerfall * 10.0)
-rel_fehler = abs(N_euler[idx_10] - N_exakt_10) / N_exakt_10 * 100
+````{admonition} Teil 1: Die rechte Seite der DGL
+:class: tip
+Schreiben Sie eine Funktion `sinkrate(hoehe)`, die zur Füllhöhe in m die
+rechte Seite der DGL in m/s zurückgibt. Ist der Tank leer, also die Füllhöhe
+null oder kleiner, fließt nichts mehr ab. Die Funktion gibt dann `0.0`
+zurück.
 
-print(f"Euler bei t = 10 min:       {N_euler[idx_10]:.2f} Atome")
-print(f"Analytisch bei t = 10 min:  {N_exakt_10:.2f} Atome")
-print(f"Relativer Fehler:           {rel_fehler:.2f} %")
+Rufen Sie die Funktion für die Füllhöhen $1.0\,\text{m}$ und
+$0.25\,\text{m}$ auf. Um wie viele Millimeter pro Sekunde sinkt der
+Flüssigkeitsspiegel jeweils? Warum sinkt er bei einem Viertel der Füllhöhe
+genau halb so schnell?
+````
 
-# --- Teilaufgabe 2: Plot ---
-t_fein  = np.linspace(0, t_end, 500)
-N_fein  = N0 * np.exp(-lambda_zerfall * t_fein)
+```{code-cell} python
+# Code-Zelle
+```
 
-fig, ax = plt.subplots(figsize=(8, 4))
-ax.plot(t_fein, N_fein, color='#005A94', linewidth=2,
-        label='Analytische Lösung $N(t) = N_0\\,e^{-\\lambda t}$')
-ax.plot(t_euler, N_euler, color='#E60000', linewidth=1.5, linestyle='--',
-        marker='o', markersize=4, label=f'Euler ($\\Delta t = {dt}$ min)')
+````{admonition} Tipp Teil 1
+:class: tip
+:class: dropdown
+Gehen Sie vor wie bei `ladeleistung()` in Kapitel 10.1: Eine Abfrage mit `if`
+unterscheidet zwei Fälle. Die Wurzel berechnet `np.sqrt()`.
+```python
+def sinkrate(hoehe):
+    """Änderungsrate der Füllhöhe in m/s bei der Füllhöhe in m."""
+    if ___:
+        return 0.0
+    else:
+        return ___
+
+# Sinkrate bei voller und bei einem Viertel der Füllhöhe in mm/s
+rate_voll = sinkrate(___) * 1000
+rate_viertel = sinkrate(___) * 1000
+print(f'Füllhöhe 1.00 m: {rate_voll:.2f} mm/s')
+print(f'Füllhöhe 0.25 m: {rate_viertel:.2f} mm/s')
+```
+````
+
+````{admonition} Lösung Teil 1
+:class: tip
+:class: dropdown
+```python
+def sinkrate(hoehe):
+    """Änderungsrate der Füllhöhe in m/s bei der Füllhöhe in m."""
+    if hoehe <= 0:
+        return 0.0
+    else:
+        faktor = ausflusszahl * flaeche_ventil / flaeche_tank
+        return -faktor * np.sqrt(2 * g * hoehe)
+
+# Sinkrate bei voller und bei einem Viertel der Füllhöhe in mm/s
+rate_voll = sinkrate(1.0) * 1000
+rate_viertel = sinkrate(0.25) * 1000
+print(f'Füllhöhe 1.00 m: {rate_voll:.2f} mm/s')
+print(f'Füllhöhe 0.25 m: {rate_viertel:.2f} mm/s')
+```
+Ausgabe:
+
+```text
+Füllhöhe 1.00 m: -2.60 mm/s
+Füllhöhe 0.25 m: -1.30 mm/s
+```
+Beim vollen Tank sinkt der Flüssigkeitsspiegel um $2.6\,\text{mm}$ pro
+Sekunde, das sind gut $15\,\text{cm}$ pro Minute. Bei einem Viertel der
+Füllhöhe sind es nur noch $1.3\,\text{mm/s}$. Die Füllhöhe steht unter der
+Wurzel, und $\sqrt{1/4} = 1/2$. Je leerer der Tank, desto langsamer fließt
+der Kühlschmierstoff aus.
+````
+
+````{admonition} Teil 2: Wann ist der Tank leer?
+:class: tip
+Berechnen Sie die Füllhöhe mit `euler()` für die ersten $15\,\text{min}$, also
+$900\,\text{s}$, mit einer Schrittweite von $10\,\text{s}$. Zeichnen Sie die
+Füllhöhe über der Zeit. Das Diagramm ist schon vorbereitet, Sie ergänzen nur
+die Lücken:
+
+```python
+# Diagramm: Füllhöhe über der Zeit
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.plot(___ / 60, ___, label='Ventil 25 mm')
 ax.set_xlabel('Zeit in min')
-ax.set_ylabel('Atomzahl $N$')
-ax.set_title('Radioaktiver Zerfall: Euler-Verfahren vs. analytische Lösung')
+ax.set_ylabel('Füllhöhe in m')
+ax.set_title('Ablassen des Kühlschmierstoffs')
 ax.legend()
 ax.grid(True)
-plt.tight_layout()
 plt.show()
 ```
 
-Erwartete Ausgabe (Teilaufgabe 1):
-```
-Euler bei t = 10 min:       121.58 Atome
-Analytisch bei t = 10 min:  135.34 Atome
-Relativer Fehler:           10.17 %
+Suchen Sie dann den ersten Zeitpunkt, an dem die Füllhöhe null oder kleiner
+ist. Wie genau ist dieser Wert? In der Praxis gibt es meist keine exakte
+Lösung zum Vergleich. Rechnen Sie deshalb noch einmal mit einer zehnmal
+kleineren Schrittweite von $1\,\text{s}$ und suchen Sie wieder den ersten
+leeren Zeitpunkt. Meldet das Euler-Verfahren mit $10\,\text{s}$ den leeren
+Tank zu früh oder zu spät, und warum?
+````
+
+```{code-cell} python
+# Code-Zelle
 ```
 
+````{admonition} Tipp Teil 2
+:class: tip
+:class: dropdown
+Rufen Sie `euler()` auf wie in Kapitel 10.1 und übergeben Sie `sinkrate` ohne
+Klammern. Den ersten leeren Zeitpunkt finden Sie wie die 80 Prozent in Teil 3
+von Kapitel 9.2 mit `for`, `if` und `break`. Für die Kontrolle
+kopieren Sie beide Schritte und ändern die Schrittweite und die Namen.
 ```python
-# --- Teilaufgabe 3: Euler mit großer Schrittweite dt = 6 min ---
-dt_gross   = 6.0
-n_gross    = int(t_end / dt_gross)
-t_gross    = np.zeros(n_gross + 1)
-N_gross    = np.zeros(n_gross + 1)
-t_gross[0] = 0.0
-N_gross[0] = N0
+# Euler-Verfahren mit einer Schrittweite von 10 s
+t, hoehe = euler(___, ___, ___, ___)
 
-for i in range(n_gross):
-    t_gross[i + 1] = t_gross[i] + dt_gross
-    N_gross[i + 1] = N_gross[i] + dt_gross * (-lambda_zerfall * N_gross[i])
+# Erster Zeitpunkt, an dem der Tank leer ist
+for k in range(len(hoehe)):
+    if ___:
+        t_leer = ___
+        break
 
-print("Euler mit dt = 6 min:")
-for ti, Ni in zip(t_gross, N_gross):
-    print(f"  t = {ti:.1f} min,  N = {Ni:.4f}")
+# Zur Kontrolle: Schrittweite 1 s
+t_fein, hoehe_fein = euler(___, ___, ___, ___)
+for k in range(len(hoehe_fein)):
+    if ___:
+        t_leer_fein = ___
+        break
+
+print(f'Schrittweite 10 s: leer nach {t_leer:.0f} s')
+print(f'Schrittweite  1 s: leer nach {t_leer_fein:.0f} s')
+```
+````
+
+````{admonition} Lösung Teil 2
+:class: tip
+:class: dropdown
+```python
+# Euler-Verfahren mit einer Schrittweite von 10 s
+t, hoehe = euler(sinkrate, hoehe_start, 10.0, 900.0)
+
+# Erster Zeitpunkt, an dem der Tank leer ist
+for k in range(len(hoehe)):
+    if hoehe[k] <= 0:
+        t_leer = t[k]
+        break
+
+# Zur Kontrolle: Schrittweite 1 s
+t_fein, hoehe_fein = euler(sinkrate, hoehe_start, 1.0, 900.0)
+for k in range(len(hoehe_fein)):
+    if hoehe_fein[k] <= 0:
+        t_leer_fein = t_fein[k]
+        break
+
+print(f'Schrittweite 10 s: leer nach {t_leer:.0f} s')
+print(f'Schrittweite  1 s: leer nach {t_leer_fein:.0f} s')
+
+# Diagramm: Füllhöhe über der Zeit
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.plot(t / 60, hoehe, label='Ventil 25 mm')
+ax.set_xlabel('Zeit in min')
+ax.set_ylabel('Füllhöhe in m')
+ax.set_title('Ablassen des Kühlschmierstoffs')
+ax.legend()
+ax.grid(True)
+plt.show()
+```
+Ausgabe:
+
+```text
+Schrittweite 10 s: leer nach 750 s
+Schrittweite  1 s: leer nach 767 s
+```
+Mit der Schrittweite $10\,\text{s}$ ist der Tank nach
+$750\,\text{s} = 12.5\,\text{min}$ leer, mit $1\,\text{s}$ erst nach
+$767\,\text{s}$. Mit kleinerer Schrittweite rechnet das Euler-Verfahren
+genauer. Mit $10\,\text{s}$ meldet es den leeren Tank also zu früh. Jeder
+Schritt rechnet mit der Sinkrate am Anfang des Schritts. Weil der Spiegel
+immer langsamer sinkt, sinkt er am Anfang des Schritts am schnellsten, und die
+Füllhöhe fällt zu schnell. Das ist dieselbe Ursache wie beim Laden in Kapitel
+10.1, nur dass dort der Ladezustand zu schnell stieg.
+
+Weil auch diese DGL autonom ist, funktioniert der Umweg aus Kapitel 10.1. Hier
+lässt sich das Integral sogar von Hand lösen. Danach ist der Tank nach der
+Zeit
+
+$$T = \frac{A}{\mu\,a}\sqrt{\frac{2 h_0}{g}} = 771\,\text{s}$$
+
+leer, wobei $h_0$ die Füllhöhe zu Beginn ist. Mit $10\,\text{s}$ liegt das
+Euler-Verfahren also $21\,\text{s}$ daneben, mit $1\,\text{s}$ nur noch
+$4\,\text{s}$. Der Unterschied der beiden Rechnungen von $17\,\text{s}$ war
+schon ein guter Hinweis auf den Fehler.
+
+Die Kurve fällt zu Beginn steil und wird dann immer flacher. Im letzten
+Schritt rutscht die Füllhöhe minimal unter null, auf $-0.2\,\text{mm}$. Danach
+gibt `sinkrate()` null zurück, und die Füllhöhe bleibt stehen. Im Diagramm
+ist davon nichts zu sehen.
+````
+
+````{admonition} Teil 3: Ein größeres Ventil
+:class: tip
+Berechnen Sie die Füllhöhe noch einmal für das Ventil mit $32\,\text{mm}$
+Durchmesser. Es hat dieselbe Ausflusszahl wie das jetzige Ventil. Schreiben
+Sie dazu eine zweite Funktion `sinkrate_32(hoehe)` mit der Querschnittsfläche
+`flaeche_ventil_32` des größeren Ventils. Überschreiben
+Sie `flaeche_ventil` nicht. Sonst rechnet `sinkrate()` beim nächsten Ausführen
+der Zelle aus Teil 2 unbemerkt mit dem größeren Ventil. Speichern Sie auch die
+Ergebnisse unter neuen Namen, damit die Werte aus Teil 2 erhalten bleiben.
+
+Wann ist der Tank mit dem größeren Ventil leer? Rechnen Sie wieder mit einer
+Schrittweite von $10\,\text{s}$ und zeichnen Sie beide Ventile in ein
+gemeinsames Diagramm.
+````
+
+```{code-cell} python
+# Code-Zelle
 ```
 
-Erwartete Ausgabe (Teilaufgabe 3):
+````{admonition} Tipp Teil 3
+:class: tip
+:class: dropdown
+Kopieren Sie `sinkrate()` aus Teil 1 und ändern Sie den Namen und die
+Querschnittsfläche des Ventils. Kopieren Sie dann Ihren Code aus Teil 2 für
+die Schrittweite $10\,\text{s}$ und ändern Sie die Namen der Ergebnisse. Im
+Diagramm zeichnen Sie mit zwei Aufrufen von `ax.plot()` beide Kurven.
+```python
+# Querschnittsfläche des größeren Ventils in m^2
+flaeche_ventil_32 = ___
+
+def sinkrate_32(hoehe):
+    """Änderungsrate der Füllhöhe in m/s beim Ventil mit 32 mm."""
+    if hoehe <= 0:
+        return 0.0
+    else:
+        faktor = ausflusszahl * ___ / flaeche_tank
+        return -faktor * np.sqrt(2 * g * hoehe)
+
+# Euler-Verfahren für das größere Ventil
+t_32, hoehe_32 = euler(___, ___, ___, ___)
+
+# Erster Zeitpunkt, an dem der Tank leer ist
+for k in range(len(hoehe_32)):
+    if ___:
+        t_leer_32 = ___
+        break
+
+print(f'Ventil 32 mm: leer nach {t_leer_32:.0f} s')
+
+# Diagramm: Füllhöhe über der Zeit für beide Ventile
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.plot(t / 60, hoehe, label='Ventil 25 mm')
+ax.plot(___, ___, label='Ventil 32 mm')
+ax.set_xlabel('Zeit in min')
+ax.set_ylabel('Füllhöhe in m')
+ax.set_title('Ablassen des Kühlschmierstoffs')
+ax.legend()
+ax.grid(True)
+plt.show()
 ```
-Euler mit dt = 6 min:
-  t = 0.0 min,  N = 1000.0000
-  t = 6.0 min,  N = -200.0000
-  t = 12.0 min,  N = 40.0000
-  t = 18.0 min,  N = -8.0000
+````
+
+````{admonition} Lösung Teil 3
+:class: tip
+:class: dropdown
+```python
+# Querschnittsfläche des größeren Ventils in m^2
+flaeche_ventil_32 = np.pi * 0.032**2 / 4
+
+def sinkrate_32(hoehe):
+    """Änderungsrate der Füllhöhe in m/s beim Ventil mit 32 mm."""
+    if hoehe <= 0:
+        return 0.0
+    else:
+        faktor = ausflusszahl * flaeche_ventil_32 / flaeche_tank
+        return -faktor * np.sqrt(2 * g * hoehe)
+
+# Euler-Verfahren für das größere Ventil
+t_32, hoehe_32 = euler(sinkrate_32, hoehe_start, 10.0, 900.0)
+
+# Erster Zeitpunkt, an dem der Tank leer ist
+for k in range(len(hoehe_32)):
+    if hoehe_32[k] <= 0:
+        t_leer_32 = t_32[k]
+        break
+
+print(f'Ventil 32 mm: leer nach {t_leer_32:.0f} s')
+
+# Diagramm: Füllhöhe über der Zeit für beide Ventile
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.plot(t / 60, hoehe, label='Ventil 25 mm')
+ax.plot(t_32 / 60, hoehe_32, label='Ventil 32 mm')
+ax.set_xlabel('Zeit in min')
+ax.set_ylabel('Füllhöhe in m')
+ax.set_title('Ablassen des Kühlschmierstoffs')
+ax.legend()
+ax.grid(True)
+plt.show()
+```
+Ausgabe:
+
+```text
+Ventil 32 mm: leer nach 450 s
+```
+Mit dem größeren Ventil meldet das Euler-Verfahren den leeren Tank nach
+$450\,\text{s} = 7.5\,\text{min}$. Wie in Teil 2 ist das etwas zu früh. Die
+exakte Formel aus der Lösung von Teil 2 liefert $470\,\text{s}$, also knapp
+$7.9\,\text{min}$. Die Querschnittsfläche des Ventils wächst mit dem Quadrat
+des Durchmessers, also um den Faktor $(32/25)^2 = 1.64$. Bei jeder Füllhöhe
+fließt deshalb 1.64-mal so viel ab, und um genau diesen Faktor sinkt die Zeit
+bis zum leeren Tank: $771 / 1.64 = 470\,\text{s}$.
+````
+
+```{admonition} Abschlussfrage
+:class: tip
+1. Reichen die $10\,\text{min}$ im Wartungsplan mit dem jetzigen Ventil? Lohnt
+   sich der Umbau auf das größere Ventil? Ist die Schrittweite von
+   $10\,\text{s}$ für diese Entscheidung genau genug?
+2. Lesen Sie aus Ihrem Diagramm für das Ventil mit $25\,\text{mm}$ ab, nach
+   welcher Zeit die Füllhöhe auf $0.5\,\text{m}$ gesunken ist. Warum dauert die
+   zweite Hälfte so viel länger als die erste?
 ```
 
-Zu Teilaufgabe 3: Die Atomzahl wechselt zwischen positiven und negativen
-Werten. Eine negative Atomzahl ist physikalisch sinnlos; das Euler-Verfahren
-produziert hier ein unphysikalisches Ergebnis, weil die Schrittweite zu groß
-gewählt wurde.
+````{admonition} Lösung Abschlussfrage
+:class: tip
+:class: dropdown
+1. Mit dem jetzigen Ventil dauert das Ablassen knapp $13\,\text{min}$, die
+   $10\,\text{min}$ im Wartungsplan reichen also nicht. Mit dem Ventil mit
+   $32\,\text{mm}$ ist der Tank nach $7.5$ bis knapp $8\,\text{min}$ leer, es
+   bleiben gut $2\,\text{min}$ Reserve. Der Umbau lohnt sich, wenn der
+   Wartungsplan nicht verlängert werden soll. Die Schrittweite von
+   $10\,\text{s}$ reicht für diese Entscheidung. Die zehnmal kleinere
+   Schrittweite hat den Zeitpunkt in Teil 2 nur um $17\,\text{s}$ verschoben.
+   Die Ergebnisse für beide Ventile liegen aber mehr als $2\,\text{min}$ von
+   den $10\,\text{min}$ entfernt.
+2. Nach knapp $4\,\text{min}$ steht der Kühlschmierstoff noch
+   $0.5\,\text{m}$ hoch, exakt nach $226\,\text{s}$. Für die zweite Hälfte
+   braucht der Tank noch einmal etwa $9\,\text{min}$, also mehr als doppelt so
+   lange. Je niedriger der Spiegel, desto geringer ist der Druck auf das
+   Ventil und desto langsamer fließt der Kühlschmierstoff aus. In beiden
+   Hälften fließt dieselbe Menge ab, aber in der zweiten Hälfte mit einem viel
+   kleineren Volumenstrom.
+````
 
-Zu Teilaufgabe 4: Handrechnung für $\Delta t = 6\,\text{min}$:
-$$N_1 = 1000 + 6 \cdot (-0.2 \cdot 1000) = 1000 - 1200 = -200.$$
+````{admonition} Zusatzaufgabe: Nachspeisung vergessen (✩✩✩)
+:class: tip
+Der Tank wird aus der zentralen Kühlschmierstoffversorgung der Halle
+nachgefüllt. Während der Wartung hat der Mitarbeiter vergessen, diese
+Nachspeisung abzuschalten. Sie speist weiter $30\,\text{L}$ Kühlschmierstoff
+pro Minute in den Tank. Das Ablassventil hat wieder $25\,\text{mm}$
+Durchmesser.
 
-$N_1 = 0$ gilt genau wenn $\Delta t \cdot \lambda = 1$, also $\Delta t =
-1/\lambda = 5\,\text{min}$. Das ist die **kritische Schrittweite**: Beim
-Grenzfall $\Delta t = 5\,\text{min}$ fällt $N_1 = 0$ und alle weiteren Werte
-bleiben null, weil das Euler-Update $N_{i+1} = N_i + \Delta t \cdot (-\lambda
-N_i) = N_i (1 - \lambda \Delta t)$ dann $N_i \cdot 0 = 0$ ergibt. Für $\Delta t > 5\,\text{min}$ wird der Verstärkungsfaktor $(1 - \lambda \Delta t)$ negativ.
-Die Werte wechseln dann das Vorzeichen und liefern damit unphysikalische
-(negative) Atomzahlen.
+1. Ergänzen Sie die rechte Seite der DGL um den Zulauf. Der Zulauf erhöht die
+   Füllhöhe mit der Rate $Q_\text{zu}/A$. Schreiben Sie dazu eine neue
+   Funktion `sinkrate_mit_zulauf(hoehe)`.
+2. Berechnen Sie die Füllhöhe mit dem Euler-Verfahren für $30\,\text{min}$ mit
+   einer Schrittweite von $10\,\text{s}$ und zeichnen Sie sie.
+3. Beantworten Sie ohne Code: Auf welche Füllhöhe läuft der Tank zu? Berechnen
+   Sie sie aus der Bedingung, dass Zulauf und Ablauf gleich groß sind, und
+   vergleichen Sie mit Ihrem Diagramm.
+````
+
+```{code-cell} python
+# Code-Zelle
+```
+
+````{admonition} Lösung Zusatzaufgabe
+:class: tip
+:class: dropdown
+1. Der Zulauf von $30\,\text{L/min}$ sind $0.0005\,\text{m}^3/\text{s}$. Er
+   kommt als positiver Summand zur bisherigen Sinkrate hinzu:
+
+   ```python
+   # Teilaufgabe 1: Zulauf in m^3/s
+   zulauf = 30 / 1000 / 60
+
+   def sinkrate_mit_zulauf(hoehe):
+       """Änderungsrate der Füllhöhe in m/s mit Zulauf der Nachspeisung."""
+       return zulauf / flaeche_tank + sinkrate(hoehe)
+   ```
+
+2. Wir rechnen $1800\,\text{s}$ mit derselben Schrittweite wie bisher:
+
+   ```python
+   # Teilaufgabe 2: Euler-Verfahren für 30 min
+   t_zu, hoehe_zu = euler(sinkrate_mit_zulauf, hoehe_start, 10.0, 1800.0)
+   print(f'Füllhöhe nach 30 min: {hoehe_zu[-1]:.3f} m')
+
+   # Teilaufgabe 2: Diagramm
+   fig, ax = plt.subplots(figsize=(7, 4))
+   ax.plot(t_zu / 60, hoehe_zu, label='mit Zulauf 30 L/min')
+   ax.set_xlabel('Zeit in min')
+   ax.set_ylabel('Füllhöhe in m')
+   ax.set_title('Ablassen bei laufender Nachspeisung')
+   ax.legend()
+   ax.grid(True)
+   plt.show()
+   ```
+
+   Ausgabe:
+
+   ```text
+   Füllhöhe nach 30 min: 0.152 m
+   ```
+
+   Der Tank wird nicht leer. Die Füllhöhe sinkt immer langsamer und nähert
+   sich einem festen Wert.
+3. Die Füllhöhe ändert sich nicht mehr, wenn genauso viel abfließt wie
+   zufließt: $Q_\text{zu} = \mu\,a\sqrt{2 g h}$. Aufgelöst nach $h$ ergibt
+   sich
+
+   $$h = \frac{1}{2g}\Bigl(\frac{Q_\text{zu}}{\mu\,a}\Bigr)^2
+   = \frac{1}{2 \cdot 9.81}\Bigl(\frac{0.0005}{0.6 \cdot 0.000491}\Bigr)^2
+   \approx 0.147\,\text{m}.$$
+
+   Das passt zum Diagramm, das sich nach $30\,\text{min}$ mit
+   $0.152\,\text{m}$ diesem Wert von oben nähert. Solange die Nachspeisung läuft,
+   bleiben also etwa $15\,\text{cm}$ Kühlschmierstoff im Tank, das sind rund
+   $74\,\text{L}$.
 ````

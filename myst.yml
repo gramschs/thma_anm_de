@@ -86,6 +86,7 @@ project:
       - file: chapter09/chapter09_sec05.md
     - title: 10. Numerik DGL 1. Ordnung
       children:
+      - file: chapter10/chapter10_sec00.md
       - file: chapter10/chapter10_sec01.md
       - file: chapter10/chapter10_sec02.md
       - file: chapter10/chapter10_sec03.md
